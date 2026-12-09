@@ -1,0 +1,35 @@
+name: private-lawyer-agent
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pla
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pla_dev}
+      POSTGRES_DB: pla
+    ports:
+      # 5433 on the host avoids clashing with a locally installed Postgres.
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pla -d pla"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Local embedding server. On macOS the native Ollama app is faster (Metal);
+  # on a Linux VPS enable this with: docker compose --profile ollama up -d
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["ollama"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:11434:11434"
+    volumes:
+      - ollama:/root/.ollama
+
+volumes:
+  pgdata:
+  ollama:

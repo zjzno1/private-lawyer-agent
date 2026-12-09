@@ -1,0 +1,30 @@
+import { Hono } from "hono";
+import { cors } from "hono/cors";
+import { healthRoutes } from "./routes/health";
+import type { ReadinessProbes } from "./services/readiness";
+
+export interface AppDeps {
+  probes: ReadinessProbes;
+  corsOrigins: string[];
+  version: string;
+}
+
+/**
+ * Builds the HTTP app from injected dependencies. Kept free of process-level side effects
+ * (no env reads, no DB connections) so tests can create it with fakes.
+ */
+export function createApp(deps: AppDeps): Hono {
+  const app = new Hono();
+
+  app.use("*", cors({ origin: deps.corsOrigins, credentials: false }));
+
+  app.route("/", healthRoutes(deps.probes, deps.version));
+
+  app.notFound((c) => c.json({ error: { code: "not_found", message: "Route not found" } }, 404));
+  app.onError((err, c) => {
+    console.error("[api] unhandled error:", err);
+    return c.json({ error: { code: "internal_error", message: "Internal server error" } }, 500);
+  });
+
+  return app;
+}
