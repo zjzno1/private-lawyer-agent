@@ -28,19 +28,25 @@ export async function structuredOutput<T>(
 ): Promise<StructuredResult<T>> {
   let messages = withSchemaInstruction(req.messages, schema);
   let usage: Usage | undefined;
+  // Reasoning tokens share the output limit and their number varies a lot between identical requests.
+  let mayRestart = (req.thinking ?? "off") !== "off";
 
-  for (let repair = 0; ; repair++) {
+  for (let repair = 0; ; ) {
     const res = await provider.chat({ ...req, messages, json: true });
     usage = usage ? addUsage(usage, res.usage) : res.usage;
 
-    // Truncated JSON would be cut off at the same limit again, so a repair cannot help.
+    // Cut-off JSON cannot be repaired. Asking again only helps if it was the reasoning that ran too long.
     if (res.finishReason === "length") {
+      if (mayRestart) {
+        mayRestart = false;
+        continue;
+      }
       throw new LLMError("output_truncated", "Structured output was cut off; raise maxTokens or shrink the schema");
     }
 
     const parsed = parseJson(res.text, schema);
     if (parsed.ok) return { data: parsed.data, usage };
-    if (repair >= maxRepairs) {
+    if (repair++ >= maxRepairs) {
       throw new LLMError("schema_violation", `Structured output is invalid: ${parsed.problem}`);
     }
 

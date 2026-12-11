@@ -49,4 +49,22 @@ describe("structuredOutput", () => {
     await expect(structuredOutput(llm, ask, Schema)).rejects.toMatchObject({ code: "output_truncated" });
     expect(llm.requests).toHaveLength(1);
   });
+
+  it("asks once more when reasoning may have used up the limit, and counts both calls", async () => {
+    const cut = { text: '{"intent":', finishReason: "length" as const };
+    const llm = new FakeProvider([cut, VALID]);
+    const { data, usage } = await structuredOutput(llm, { ...ask, thinking: "low" }, Schema);
+    expect(data.amount).toBe(20000);
+    expect(usage.attempts).toBe(2);
+    expect(llm.requests[1]).toEqual(llm.requests[0]);
+
+    const stuck = new FakeProvider([cut, cut, VALID]);
+    await expect(structuredOutput(stuck, { ...ask, thinking: "low" }, Schema)).rejects.toMatchObject({ code: "output_truncated" });
+    expect(stuck.requests).toHaveLength(2);
+  });
+
+  it("still allows a repair after such a restart", async () => {
+    const llm = new FakeProvider([{ text: "", finishReason: "length" }, "{}", VALID]);
+    await expect(structuredOutput(llm, { ...ask, thinking: "low" }, Schema)).resolves.toBeDefined();
+  });
 });
