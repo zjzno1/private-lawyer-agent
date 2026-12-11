@@ -7,6 +7,7 @@ export { FakeProvider, type FakeReply } from "./fake";
 export { OpenAICompatibleProvider, type LLMVendor, type OpenAICompatibleOptions } from "./openai-compatible";
 export { structuredOutput, type StructuredOptions, type StructuredResult } from "./structured";
 export type * from "./types";
+export { addUsage } from "./usage";
 
 export function createLLMProvider(env: Env): LLMProvider {
   return new OpenAICompatibleProvider({

@@ -1,4 +1,3 @@
-import type { Retriever } from "@pla/core/retrieval";
 import type { RetrievalCase } from "./dataset";
 import { mean, recallAtK, reciprocalRank } from "./metrics";
 
@@ -11,14 +10,15 @@ export interface RetrievalReport {
   misses: { id: string; query: string; missing: string[] }[];
 }
 
-export async function evaluateRetrieval(retriever: Retriever, cases: RetrievalCase[]): Promise<RetrievalReport> {
+/** Returns article ids, best first. Must throw rather than return a degraded result. */
+export type Search = (testCase: RetrievalCase) => Promise<string[]>;
+
+export async function evaluateRetrieval(search: Search, cases: RetrievalCase[]): Promise<RetrievalReport> {
   const rows = [];
   for (const c of cases) {
     const startedAt = performance.now();
-    const { evidence, degraded } = await retriever.search({ query: c.query, asOf: c.asOf, limit: 10 });
-    // Keyword-only numbers must never be reported as the result of the full pipeline.
-    if (degraded) throw new Error("The embedding service failed during the evaluation");
-    rows.push({ case: c, ids: evidence.map((e) => e.id), ms: performance.now() - startedAt });
+    const ids = (await search(c)).slice(0, 10);
+    rows.push({ case: c, ids, ms: performance.now() - startedAt });
   }
 
   const times = rows.map((r) => r.ms).sort((a, b) => a - b);
@@ -33,4 +33,10 @@ export async function evaluateRetrieval(retriever: Retriever, cases: RetrievalCa
       return missing.length > 0 ? [{ id: r.case.id, query: r.case.query, missing }] : [];
     }),
   };
+}
+
+/** Keyword-only numbers must never be reported as the result of the full pipeline. */
+export function idsOf(result: { evidence: { id: string }[]; degraded: boolean }): string[] {
+  if (result.degraded) throw new Error("The embedding service failed during the evaluation");
+  return result.evidence.map((e) => e.id);
 }

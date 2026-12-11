@@ -1,13 +1,8 @@
+import type { Step } from "@pla/shared";
 import { memo } from "react";
-import Markdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import type { UiMessage } from "../lib/use-chat";
+import { Answer } from "./answer";
 import styles from "./chat.module.css";
-
-const PENDING_LABEL: Partial<Record<UiMessage["status"], string>> = {
-  waiting: "正在连接模型…",
-  thinking: "正在思考…",
-};
 
 interface Props {
   message: UiMessage;
@@ -15,7 +10,6 @@ interface Props {
   onRetry?: (() => void) | undefined;
 }
 
-/** Memoized so that a streaming answer does not re-parse the Markdown of every earlier message. */
 export const Message = memo(function Message({ message, onRetry }: Props) {
   if (message.role === "user") {
     return (
@@ -26,37 +20,26 @@ export const Message = memo(function Message({ message, onRetry }: Props) {
     );
   }
 
-  const pending = PENDING_LABEL[message.status];
+  const { status, steps, answer } = message;
+  const running = status === "running";
   return (
-    <li className={styles.assistant} aria-busy={message.status === "streaming"}>
+    <li className={styles.assistant} aria-busy={running}>
       <span className={styles.srOnly}>助手：</span>
-      {pending && <p className={styles.pending}>{pending}</p>}
-      {message.content && (
-        <div className={styles.markdown}>
-          {/* Images are blocked: a URL in model output could leak the conversation when it loads. */}
-          <Markdown
-            remarkPlugins={[remarkGfm]}
-            disallowedElements={["img"]}
-            components={{
-              a: ({ href, children }) => (
-                <a href={href} target="_blank" rel="noopener noreferrer nofollow">
-                  {children}
-                </a>
-              ),
-            }}
-          >
-            {message.content}
-          </Markdown>
-        </div>
+      {running && (steps.length === 0 ? <p className={styles.pending}>正在连接…</p> : <Steps steps={steps} running />)}
+      {answer && <Answer answer={answer} />}
+      {answer?.kind === "research" && (
+        <details className={styles.process}>
+          <summary>检索过程（{steps.length} 步）</summary>
+          <Steps steps={steps} />
+        </details>
       )}
-      {message.truncated && <p className={styles.note}>回答达到长度上限，内容不完整。可以让助手继续。</p>}
-      {message.status === "stopped" && <p className={styles.note}>已停止生成。</p>}
-      {message.status === "error" && (
+      {status === "stopped" && <p className={styles.note}>已停止生成。</p>}
+      {status === "error" && (
         <p role="alert" className={styles.error}>
           {message.error}
         </p>
       )}
-      {onRetry && (message.status === "error" || message.status === "stopped") && (
+      {onRetry && (status === "error" || status === "stopped") && (
         <button type="button" className={styles.textButton} onClick={onRetry}>
           重新回答
         </button>
@@ -64,3 +47,33 @@ export const Message = memo(function Message({ message, onRetry }: Props) {
     </li>
   );
 });
+
+/** While running, the last step is the one in progress. */
+function Steps({ steps, running = false }: { steps: Step[]; running?: boolean }) {
+  return (
+    <ol className={styles.steps}>
+      {steps.map((step, i) => (
+        <li key={i} aria-current={running && i === steps.length - 1 ? "step" : undefined}>
+          {describeStep(step)}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function describeStep(step: Step): string {
+  switch (step.name) {
+    case "understand":
+      return "理解问题";
+    case "search": {
+      const topics = step.queries.length > 0 ? `：${step.queries.join("；")}` : "";
+      return `检索 ${step.asOf.join("、")} 有效的法条${topics}`;
+    }
+    case "analyze":
+      return `阅读 ${step.articles} 条法条并分析`;
+    case "verify":
+      return "逐字核对引文";
+    case "revise":
+      return `有 ${step.problems} 处没有通过核对，正在修改`;
+  }
+}

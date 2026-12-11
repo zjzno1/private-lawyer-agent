@@ -1,7 +1,7 @@
 "use client";
 
 import { CHAT_LIMITS } from "@pla/shared";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useChat } from "../lib/use-chat";
 import { ApiStatus } from "./api-status";
 import styles from "./chat.module.css";
@@ -13,7 +13,7 @@ const EXAMPLES = [
   "网购时误标成 1 元的商品，商家能取消订单吗？",
 ];
 
-/** Distance from the bottom, in px, within which the view keeps following new text. */
+/** Distance from the bottom, in px, within which the view keeps following new steps. */
 const FOLLOW_THRESHOLD = 80;
 
 export function Chat() {
@@ -21,12 +21,17 @@ export function Chat() {
   const [draft, setDraft] = useState("");
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLOListElement>(null);
   const followRef = useRef(true);
 
-  // Follow the answer while it streams, unless the user scrolled up to read something.
-  useEffect(() => {
+  // Follow the progress, unless the user scrolled up to read something. The answer then arrives as a
+  // whole, so it is shown from its beginning. A layout effect, because a late scroll would move the
+  // citations away from under the pointer.
+  useLayoutEffect(() => {
     const el = scrollRef.current;
-    if (el && followRef.current) el.scrollTop = el.scrollHeight;
+    if (!el || !followRef.current) return;
+    if (messages.at(-1)?.answer) listRef.current?.lastElementChild?.scrollIntoView({ block: "start" });
+    else el.scrollTop = el.scrollHeight;
   }, [messages]);
 
   function submit(text: string) {
@@ -82,7 +87,7 @@ export function Chat() {
             </ul>
           </section>
         ) : (
-          <ol className={styles.messages}>
+          <ol ref={listRef} className={styles.messages}>
             {messages.map((m) => (
               <Message key={m.id} message={m} onRetry={m === last && !busy ? retry : undefined} />
             ))}
@@ -90,9 +95,9 @@ export function Chat() {
         )}
       </main>
 
-      {/* Announces state changes only; reading out every streamed token would be unusable. */}
+      {/* Announces state changes only; reading out every step would be too much. */}
       <p role="status" className={styles.srOnly}>
-        {busy ? "正在生成回答" : last?.status === "done" ? "回答已完成" : ""}
+        {busy ? "正在检索和分析" : last?.status === "done" ? "回答已完成" : ""}
       </p>
 
       <form
@@ -127,7 +132,7 @@ export function Chat() {
           </button>
         )}
         <p className={styles.disclaimer}>
-          尚未接入法条检索，回答未经核验，不构成法律意见。请勿输入身份证号、银行卡号等敏感信息。
+          回答由 AI 生成，不构成法律意见，重要决定请咨询律师。请勿输入身份证号、银行卡号等敏感信息。
         </p>
       </form>
     </div>

@@ -1,5 +1,5 @@
 import { loadEnv } from "@pla/core/config";
-import { formatArticleLabel } from "@pla/core/law";
+import { formatArticleLabel, todayInChina } from "@pla/core/law";
 import { createEmbedderFromEnv, createRetriever } from "@pla/core/retrieval";
 import { createArticleStore, createDatabase, createPool } from "@pla/db";
 import { parseArgs } from "node:util";
@@ -11,8 +11,7 @@ const { values, positionals } = parseArgs({
 });
 const query = positionals.filter((p) => p !== "--").join(" ");
 if (!query) throw new Error('Usage: pnpm data:search "<query>" [--as-of YYYY-MM-DD] [--limit N]');
-// "sv-SE" formats as YYYY-MM-DD; the date is taken in China, where the law applies.
-const asOf = values["as-of"] ?? new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Shanghai" });
+const asOf = values["as-of"] ?? todayInChina();
 
 const env = loadEnv();
 const pool = createPool({ connectionString: env.DATABASE_URL });

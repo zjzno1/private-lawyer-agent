@@ -13,6 +13,7 @@ The first release focuses on **Chinese civil law (the Civil Code and its contrac
 | Runtime | Node.js 24, pnpm workspaces, TypeScript |
 | API | Hono (`apps/api`) |
 | Web | Next.js + React (`apps/web`) |
+| Agent | LangGraph.js |
 | Data | PostgreSQL + pgvector |
 | LLM | Any OpenAI-compatible endpoint (DeepSeek by default) |
 | Embedding | Local Ollama (`bge-m3`) |
@@ -59,7 +60,7 @@ curl localhost:8787/health    # liveness
 curl localhost:8787/ready     # readiness (checks the database)
 ```
 
-Ask a question from the command line (the answer arrives as server-sent events):
+Ask a question over HTTP (progress and the answer arrive as server-sent events):
 
 ```bash
 curl -N localhost:8787/api/v1/chat \
@@ -67,11 +68,32 @@ curl -N localhost:8787/api/v1/chat \
   -d '{"messages":[{"role":"user","content":"合同里的违约金定得太高，可以要求降低吗？"}]}'
 ```
 
-> Statute retrieval is not connected to the chat yet: answers come from the model alone and are labelled as unverified.
+Or run the agent directly and see every step, its duration and its cost:
+
+```bash
+pnpm agent:ask "租客没经过我同意把房子转租给别人，我能收回房子吗？"
+```
 
 ### Using another model
 
 Set `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL` to any OpenAI-compatible endpoint. For vendors other than DeepSeek also set `LLM_VENDOR=openai-compatible`, which stops the client from sending DeepSeek-specific parameters.
+
+## How an answer is made
+
+```text
+understand ─► search ─► analyze ─► verify ─► answer
+                 ▲         │  ▲       │
+                 └─ more ──┘  └ revise ┘
+```
+
+1. **Understand** rewrites the question in statutory terms and extracts when the contract was made and when the dispute arose. Vague questions are answered with a question, topics outside civil law with a short notice.
+2. **Search** finds the articles in force at that time. If the facts span the change from the Contract Law to the Civil Code (2021-01-01), both are searched and the answer says so.
+3. **Analyze** writes the answer. The model may ask for one more search. It cites articles by reference and must copy the supporting words.
+4. **Verify** compares every quote with the stored text, character by character, and rejects article and case numbers that were not retrieved. A failed draft goes back with the reasons, at most `AGENT_MAX_RETRIES` times; whatever still fails is removed.
+
+Verification guarantees that a quoted article exists and says exactly that. It does not guarantee that the legal reasoning is right.
+
+Answers are shown only after verification, so the stream carries progress steps instead of tokens.
 
 ## Statute data
 
@@ -109,8 +131,9 @@ Methods 2 and 3 are merged with reciprocal rank fusion. If the embedding service
 | Keyword | 0.613 | 0.650 | 0.509 |
 | Vector | 0.813 | 0.838 | 0.722 |
 | Hybrid | 0.775 | 0.887 | 0.673 |
+| Hybrid + query rewriting (`--rewrite`, calls the LLM) | 0.875 | 0.988 | 0.818 |
 
-The set is small (one query is 2.5 points), and its labels were checked against the statute text but not reviewed by a lawyer. Use `--split dev` (20 other queries) for tuning.
+The set is small (one query is 2.5 points), rewriting varies slightly between runs, and its labels were checked against the statute text but not reviewed by a lawyer. Use `--split dev` (20 other queries) for tuning.
 
 ## Scripts
 
@@ -124,8 +147,9 @@ The set is small (one query is 2.5 points), and its labels were checked against 
 | `pnpm db:migrate` | Apply database migrations only |
 | `pnpm data:import` | Apply migrations and load `data/laws/` |
 | `pnpm data:index` | Index new and changed articles (needs Ollama) |
+| `pnpm agent:ask "<question>"` | Run the agent from the command line (uses paid tokens) |
 | `pnpm data:search "<query>"` | Search from the command line; `--as-of`, `--limit` |
-| `pnpm eval:retrieval` | Measure retrieval quality |
+| `pnpm eval:retrieval` | Measure retrieval quality; `--split dev`, `--rewrite` |
 | `pnpm data:build` | Rebuild `data/laws/` from downloaded pages |
 
 ## License

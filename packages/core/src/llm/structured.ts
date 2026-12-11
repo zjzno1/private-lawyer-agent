@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { LLMError } from "./errors";
 import type { ChatMessage, ChatRequest, LLMProvider, Usage } from "./types";
+import { addUsage } from "./usage";
 
 export interface StructuredOptions {
   /** How many times the model may correct its output after a validation failure. */
@@ -86,18 +87,4 @@ function parseJson<T>(text: string, schema: z.ZodType<T>): ParseOutcome<T> {
 function stripCodeFence(text: string): string {
   const trimmed = text.trim();
   return /^```(?:json)?\s*\n([\s\S]*?)\n?```$/i.exec(trimmed)?.[1]?.trim() ?? trimmed;
-}
-
-function addUsage(a: Usage, b: Usage): Usage {
-  return {
-    model: b.model,
-    inputTokens: a.inputTokens + b.inputTokens,
-    cachedInputTokens: a.cachedInputTokens + b.cachedInputTokens,
-    outputTokens: a.outputTokens + b.outputTokens,
-    reasoningTokens: a.reasoningTokens + b.reasoningTokens,
-    estimatedCostUsd:
-      a.estimatedCostUsd === null || b.estimatedCostUsd === null ? null : a.estimatedCostUsd + b.estimatedCostUsd,
-    latencyMs: a.latencyMs + b.latencyMs,
-    attempts: a.attempts + b.attempts,
-  };
 }

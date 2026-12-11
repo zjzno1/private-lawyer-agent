@@ -1,8 +1,7 @@
 import { readFile } from "node:fs/promises";
-import type { Retriever } from "@pla/core/retrieval";
 import { describe, expect, it } from "vitest";
 import { readRetrievalCases, type RetrievalCase } from "../src/dataset";
-import { evaluateRetrieval } from "../src/evaluate";
+import { evaluateRetrieval, idsOf } from "../src/evaluate";
 import { mean, recallAtK, reciprocalRank } from "../src/metrics";
 
 describe("metrics", () => {
@@ -26,9 +25,7 @@ describe("evaluateRetrieval", () => {
     { id: "1", query: "q1", expected: ["a"] },
     { id: "2", query: "q2", expected: ["a", "z"] },
   ].map((c) => ({ ...c, split: "dev", kind: "keyword", asOf: "2026-01-01" })) as RetrievalCase[];
-  const returning = (ids: string[], degraded = false): Retriever => ({
-    search: async () => ({ evidence: ids.map((id) => ({ id })) as never, degraded }),
-  });
+  const returning = (ids: string[]) => async () => ids;
 
   it("averages per query and lists what is missing", async () => {
     expect(await evaluateRetrieval(returning(["x", "a"]), cases)).toMatchObject({
@@ -41,7 +38,7 @@ describe("evaluateRetrieval", () => {
 
   it("scores an empty result as zero and refuses degraded runs", async () => {
     expect(await evaluateRetrieval(returning([]), cases)).toMatchObject({ recallAt10: 0, mrrAt10: 0 });
-    await expect(evaluateRetrieval(returning(["a"], true), cases)).rejects.toThrow("embedding service failed");
+    expect(() => idsOf({ evidence: [{ id: "a" }], degraded: true })).toThrow("embedding service failed");
   });
 });
 

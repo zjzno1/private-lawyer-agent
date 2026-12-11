@@ -139,50 +139,134 @@
   color: var(--danger);
 }
 
-.markdown h1,
-.markdown h2,
-.markdown h3 {
+.assistant {
+  /* Keeps the first line clear of the edge when the answer is scrolled into view. */
+  scroll-margin-top: 1rem;
+}
+
+.sectionTitle {
   margin: 1.5rem 0 0.5rem;
-  font-size: 1.0625rem;
+  font-size: 1rem;
+  font-weight: 600;
   line-height: 1.4;
 }
 
-/* Explicit, because browsers remove the margin of a list nested in another list (the messages). */
-.markdown p,
-.markdown ul,
-.markdown ol,
-.markdown table {
-  margin: 0.75rem 0;
+.text {
+  margin: 0;
+  white-space: pre-line;
 }
 
-.markdown ul,
-.markdown ol {
-  padding-left: 1.5rem;
+.conclusion {
+  padding: 0.875rem 1rem;
+  border-left: 3px solid var(--primary);
+  border-radius: 0 0.5rem 0.5rem 0;
+  background: var(--surface);
 }
 
-.markdown table {
-  display: block;
-  overflow-x: auto;
-  border-collapse: collapse;
-}
-
-.markdown th,
-.markdown td {
-  padding: 0.375rem 0.75rem;
-  border: 1px solid var(--border);
-  text-align: left;
-}
-
-.markdown a {
-  color: var(--primary);
-}
-
-.markdown > :first-child {
+.conclusion .sectionTitle {
   margin-top: 0;
 }
 
-.markdown > :last-child {
-  margin-bottom: 0;
+/* Explicit, because browsers remove the margin of a list nested in another list (the messages). */
+.list,
+.points {
+  margin: 0.5rem 0;
+  padding-left: 1.5rem;
+}
+
+.points > li + li {
+  margin-top: 1rem;
+}
+
+.citation {
+  margin-top: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--surface);
+  font-size: 0.9375rem;
+  line-height: 1.65;
+}
+
+.citation > summary {
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+
+.citation > summary:hover {
+  background: var(--muted);
+}
+
+.citationLabel {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.repealed {
+  margin-left: 0.5rem;
+  color: var(--warning);
+  font-size: 0.8125rem;
+}
+
+.quote {
+  display: block;
+  color: var(--text-muted);
+  quotes: "“" "”";
+}
+
+.source {
+  padding: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+
+.source mark {
+  background: light-dark(#fde68a, #57430a);
+  color: inherit;
+}
+
+.sourceMeta {
+  margin: 0 0 0.5rem;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+
+.sourceMeta:last-child {
+  margin: 0.5rem 0 0;
+}
+
+.sourceMeta a {
+  color: var(--primary);
+}
+
+.steps {
+  margin: 0.25rem 0;
+  padding-left: 1.5rem;
+  color: var(--text-muted);
+  font-size: 0.9375rem;
+}
+
+.steps > li[aria-current="step"] {
+  color: var(--text);
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.process {
+  margin-top: 0.5rem;
+  color: var(--text-muted);
+  font-size: 0.9375rem;
+}
+
+.process > summary {
+  display: inline-block;
+  padding: 0.625rem 0;
+  cursor: pointer;
 }
 
 .composer {
@@ -279,5 +363,9 @@
   .primaryButton,
   .secondaryButton {
     transition: none;
+  }
+
+  .steps > li[aria-current="step"] {
+    animation: none;
   }
 }

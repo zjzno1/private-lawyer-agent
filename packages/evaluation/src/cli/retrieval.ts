@@ -1,12 +1,19 @@
+import { planResearch, searchAll } from "@pla/core/agent";
 import { loadEnv } from "@pla/core/config";
+import { createLLMProvider } from "@pla/core/llm";
 import { createEmbedderFromEnv, createRetriever } from "@pla/core/retrieval";
 import { createArticleStore, createDatabase, createPool } from "@pla/db";
 import { parseArgs } from "node:util";
 import { readRetrievalCases } from "../dataset";
-import { evaluateRetrieval } from "../evaluate";
+import { evaluateRetrieval, idsOf, type Search } from "../evaluate";
 
-/** Compares the search methods on one split: pnpm eval:retrieval [--split dev|test] */
-const { values } = parseArgs({ options: { split: { type: "string", default: "test" } } });
+/**
+ * Compares the search methods on one split: pnpm eval:retrieval [--split dev|test] [--rewrite]
+ * "--rewrite" adds the agent's query rewriting, which calls the LLM once per case.
+ */
+const { values } = parseArgs({
+  options: { split: { type: "string", default: "test" }, rewrite: { type: "boolean", default: false } },
+});
 const cases = (await readRetrievalCases()).filter((c) => c.split === values.split);
 if (cases.length === 0) throw new Error(`No cases in split "${values.split}"`);
 
@@ -18,13 +25,32 @@ try {
   // Loads the model first, so that its start-up time does not distort the latency.
   await embedder.embed(["warm-up"]);
 
+  const direct = (methods: { keyword: boolean; vector: boolean }): Search => {
+    const retriever = createRetriever({ store, embedder, methods });
+    return async (c) => idsOf(await retriever.search({ query: c.query, asOf: c.asOf, limit: 10 }));
+  };
+  const searches: Record<string, Search> = {
+    keyword: direct({ keyword: true, vector: false }),
+    vector: direct({ keyword: false, vector: true }),
+    hybrid: direct({ keyword: true, vector: true }),
+  };
+  if (values.rewrite) {
+    const llm = createLLMProvider(env);
+    const retriever = createRetriever({ store, embedder });
+    searches["hybrid + rewrite"] = async (c) => {
+      const { data } = await planResearch(llm, [{ role: "user", content: c.query }], c.asOf);
+      // Asking back or declining means that nothing was found for this query.
+      if (data.route !== "research") {
+        console.log(`  ${c.id} was not searched (${data.route})`);
+        return [];
+      }
+      return idsOf(await searchAll(retriever, [c.query, ...data.queries], [c.asOf]));
+    };
+  }
+
   const table: Record<string, Record<string, string | number>> = {};
-  for (const [name, methods] of Object.entries({
-    keyword: { keyword: true, vector: false },
-    vector: { keyword: false, vector: true },
-    hybrid: { keyword: true, vector: true },
-  })) {
-    const report = await evaluateRetrieval(createRetriever({ store, embedder, methods }), cases);
+  for (const [name, search] of Object.entries(searches)) {
+    const report = await evaluateRetrieval(search, cases);
     table[name] = {
       cases: report.cases,
       "recall@5": report.recallAt5.toFixed(3),

@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./agent": "./src/agent/index.ts",
     "./config": "./src/config/index.ts",
     "./law": "./src/law/index.ts",
     "./llm": "./src/llm/index.ts",
@@ -14,7 +15,10 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@langchain/core": "^1.5.4",
+    "@langchain/langgraph": "^1.7.8",
     "@node-rs/jieba": "^2.0.4",
+    "@pla/shared": "workspace:*",
     "openai": "^7.72.0",
     "zod": "^4.6.7"
   }

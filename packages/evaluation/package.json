@@ -5,12 +5,14 @@
   "type": "module",
   "scripts": {
     "retrieval": "tsx --env-file-if-exists=../../.env src/cli/retrieval.ts",
+    "ask": "tsx --env-file-if-exists=../../.env src/cli/ask.ts",
     "search": "tsx --env-file-if-exists=../../.env src/cli/search.ts",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
     "@pla/core": "workspace:*",
     "@pla/db": "workspace:*",
+    "@pla/shared": "workspace:*",
     "zod": "^4.6.7"
   }
 }
