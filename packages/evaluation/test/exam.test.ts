@@ -1,5 +1,5 @@
 import type { Agent, AgentEvent } from "@pla/core/agent";
-import { FakeProvider, type Usage } from "@pla/core/llm";
+import { FakeProvider, LLMError, type Usage } from "@pla/core/llm";
 import type { Evidence, Retriever } from "@pla/core/retrieval";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -160,6 +160,24 @@ describe("runExam", () => {
     expect(results.map((r) => r.outcome)).toEqual(["correct", "correct", "correct", "error", "correct", "correct", "correct"]);
     expect(results[3]?.text).toContain("busy");
     expect(most).toBe(2);
+  });
+
+  it.each(["insufficient_balance", "auth"] as const)("stops at once on %s instead of scoring it", async (code) => {
+    let asked = 0;
+    const contestant: Contestant = async () => {
+      asked++;
+      throw new LLMError(code, "refused");
+    };
+    await expect(runExam(contestant, cases, { concurrency: 2 })).rejects.toMatchObject({ code });
+    expect(asked).toBe(2);
+  });
+
+  it("records a rate limit like any other failed question", async () => {
+    const contestant: Contestant = async () => {
+      throw new LLMError("rate_limit", "slow down");
+    };
+    const results = await runExam(contestant, cases);
+    expect(results.every((r) => r.outcome === "error")).toBe(true);
   });
 });
 

@@ -66,12 +66,27 @@ try {
 
   const report: Record<string, ExamResult[][]> = {};
   const table: Record<string, Record<string, string | number>> = {};
+  const meta = {
+    date: new Date().toISOString(),
+    commit: execFileSync("git", ["describe", "--always", "--dirty"], { encoding: "utf8" }).trim(),
+    model: env.LLM_MODEL,
+    split: values.split,
+    questionsSha256: createHash("sha256").update(await readFile(file)).digest("hex"),
+  };
+  // Saved after every run, so that a later failure does not lose answers that were paid for.
+  const save = async () => {
+    if (!values.out) return;
+    const out = fromCaller(values.out);
+    await mkdir(dirname(out), { recursive: true });
+    await writeFile(out, JSON.stringify({ meta, report }, null, 2));
+  };
   for (const [name, contestant] of Object.entries(contestants)) {
     if (values.only && values.only !== name) continue;
     report[name] = [];
     for (let run = 1; run <= runs; run++) {
       const results = await runExam(contestant, cases);
       report[name].push(results);
+      await save();
       table[runs > 1 ? `${name} #${run}` : name] = summarize(results);
       for (const r of results.filter((r) => r.outcome !== "correct")) {
         const testCase = cases.find((c) => c.id === r.id)!;
@@ -82,19 +97,7 @@ try {
   }
   console.table(table);
 
-  if (values.out) {
-    const out = fromCaller(values.out);
-    const meta = {
-      date: new Date().toISOString(),
-      commit: execFileSync("git", ["describe", "--always", "--dirty"], { encoding: "utf8" }).trim(),
-      model: env.LLM_MODEL,
-      split: values.split,
-      questionsSha256: createHash("sha256").update(await readFile(file)).digest("hex"),
-    };
-    await mkdir(dirname(out), { recursive: true });
-    await writeFile(out, JSON.stringify({ meta, report }, null, 2));
-    console.log(`Report written to ${out}`);
-  }
+  if (values.out) console.log(`Report written to ${fromCaller(values.out)}`);
 } finally {
   await pool.end();
 }

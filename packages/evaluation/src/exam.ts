@@ -1,5 +1,5 @@
 import type { Agent } from "@pla/core/agent";
-import { structuredOutput, type LLMProvider } from "@pla/core/llm";
+import { LLMError, structuredOutput, type LLMProvider } from "@pla/core/llm";
 import type { Retriever } from "@pla/core/retrieval";
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
@@ -169,7 +169,14 @@ export function closedBookContestant(llm: LLMProvider, retriever: Retriever): Co
   };
 }
 
-/** Answers every question once, a few at a time. A failed question is recorded and does not stop the rest. */
+/** Every further request would fail too, and the score would measure the account instead of the contestant. */
+const isAccountProblem = (error: unknown) =>
+  error instanceof LLMError && (error.code === "insufficient_balance" || error.code === "auth");
+
+/**
+ * Answers every question once, a few at a time. A failed question is recorded and does not stop the rest,
+ * unless the account itself is refused: then the whole run throws.
+ */
 export async function runExam(
   contestant: Contestant,
   cases: readonly ExamCase[],
@@ -186,6 +193,10 @@ export async function runExam(
         const given = await contestant(testCase);
         results[i] = { id: testCase.id, seconds: seconds(), outcome: judge(testCase, given.choice, given.missing), ...given };
       } catch (error) {
+        if (isAccountProblem(error)) {
+          next = cases.length;
+          throw error;
+        }
         const text = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
         results[i] = { id: testCase.id, seconds: seconds(), outcome: "error", quotes: NO_QUOTES, costUsd: null, text };
       }
