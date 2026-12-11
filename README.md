@@ -135,6 +135,28 @@ Methods 2 and 3 are merged with reciprocal rank fusion. If the embedding service
 
 The set is small (one query is 2.5 points), rewriting varies slightly between runs, and its labels were checked against the statute text but not reviewed by a lawyer. Use `--split dev` (20 other queries) for tuning.
 
+## Answer quality
+
+`pnpm eval:exam` puts multiple-choice questions to the agent and to the same model answering from memory. An answer counts only if every correct option and no other is chosen. Every quoted article is looked up again and compared word for word.
+
+Results on 28 civil-law questions from [LexEval](https://github.com/CSHaitao/LexEval), three runs each, with `deepseek-flash`:
+
+| | Agent | Same model, no retrieval |
+|---|---|---|
+| Correct | 74 of 84 | 76 of 84 |
+| Quotes identical to the statute | 471 of 471 | 468 of 491 |
+| Median time | 14-16 s | 11-13 s |
+
+Retrieval did not raise the score: the difference is well within the margin of error (one run of 25 of 28 has a 95% interval of 0.73 to 0.96). What it changes is that every quote is real, while the model alone sometimes invents or misattributes statute text even when its answer is right. The questions were selected for having one answer under the law in force and have been public for years, so do not read the score as the accuracy on real cases.
+
+The questions are not part of this repository. The file holds one JSON object per line:
+
+```json
+{"id": "q1", "split": "dev", "topic": "合同", "asOf": "2026-12-01", "question": "…", "options": {"A": "…", "B": "…", "C": "…", "D": "…"}, "answer": ["A", "C"], "expected": ["civil-code-2020:586"]}
+```
+
+`asOf` is the day whose law applies, and `expected` lists the articles the answer rests on. They tell a failed search from a failed analysis.
+
 ## Scripts
 
 | Command | Description |
@@ -150,6 +172,7 @@ The set is small (one query is 2.5 points), rewriting varies slightly between ru
 | `pnpm agent:ask "<question>"` | Run the agent from the command line (uses paid tokens) |
 | `pnpm data:search "<query>"` | Search from the command line; `--as-of`, `--limit` |
 | `pnpm eval:retrieval` | Measure retrieval quality; `--split dev`, `--rewrite` |
+| `pnpm eval:exam --file <questions.jsonl>` | Compare the agent with the model alone (uses paid tokens); `--split test`, `--runs`, `--only`, `--out` |
 | `pnpm data:build` | Rebuild `data/laws/` from downloaded pages |
 
 ## License

@@ -34,7 +34,10 @@ export interface AgentOptions {
   today: () => string;
 }
 
-export type AgentEvent = { type: "step"; step: Step } | { type: "answer"; answer: Answer; usage: Usage };
+export type AgentEvent =
+  | { type: "step"; step: Step }
+  /** `evidenceIds` lists everything the model was given, cited or not, to tell search from reasoning errors. */
+  | { type: "answer"; answer: Answer; usage: Usage; evidenceIds: string[] };
 
 /** First step of a run: decides whether to search, ask back or reply, and turns the question into searches. */
 export function planResearch(llm: LLMProvider, turns: ChatTurn[], today: string, signal?: AbortSignal) {
@@ -222,7 +225,7 @@ export function createAgent(options: AgentOptions): Agent {
         throw cause;
       }
       if (!state?.answer || !state.usage) throw new Error("Agent finished without an answer");
-      yield { type: "answer", answer: state.answer, usage: state.usage };
+      yield { type: "answer", answer: state.answer, usage: state.usage, evidenceIds: state.evidence.map((e) => e.id) };
     },
   };
 }

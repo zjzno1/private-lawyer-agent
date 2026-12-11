@@ -1,5 +1,5 @@
 import type { RetrievalCase } from "./dataset";
-import { mean, recallAtK, reciprocalRank } from "./metrics";
+import { mean, percentile, recallAtK, reciprocalRank } from "./metrics";
 
 export interface RetrievalReport {
   cases: number;
@@ -21,13 +21,12 @@ export async function evaluateRetrieval(search: Search, cases: RetrievalCase[]):
     rows.push({ case: c, ids, ms: performance.now() - startedAt });
   }
 
-  const times = rows.map((r) => r.ms).sort((a, b) => a - b);
   return {
     cases: rows.length,
     recallAt5: mean(rows.map((r) => recallAtK(r.case.expected, r.ids, 5))),
     recallAt10: mean(rows.map((r) => recallAtK(r.case.expected, r.ids, 10))),
     mrrAt10: mean(rows.map((r) => reciprocalRank(r.case.expected, r.ids, 10))),
-    p95Ms: times[Math.ceil(times.length * 0.95) - 1] ?? 0,
+    p95Ms: percentile(rows.map((r) => r.ms), 0.95),
     misses: rows.flatMap((r) => {
       const missing = r.case.expected.filter((id) => !r.ids.includes(id));
       return missing.length > 0 ? [{ id: r.case.id, query: r.case.query, missing }] : [];

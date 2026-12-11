@@ -1,0 +1,197 @@
+import type { Agent } from "@pla/core/agent";
+import { structuredOutput, type LLMProvider } from "@pla/core/llm";
+import type { Retriever } from "@pla/core/retrieval";
+import { readFile } from "node:fs/promises";
+import { z } from "zod";
+
+const Letter = z.enum(["A", "B", "C", "D"]);
+
+/** A multiple-choice question. One or several options may be correct. */
+export const ExamCaseSchema = z.object({
+  id: z.string().min(1),
+  /** Tune on "dev" only; "test" is for reporting. */
+  split: z.enum(["dev", "test"]),
+  topic: z.string().min(1),
+  /** The day whose law decides the question. */
+  asOf: z.iso.date(),
+  question: z.string().min(1),
+  options: z.object({ A: z.string().min(1), B: z.string().min(1), C: z.string().min(1), D: z.string().min(1) }),
+  answer: z.array(Letter).min(1),
+  /** Articles the correct answer rests on. */
+  expected: z.array(z.string().regex(/^[a-z0-9-]+:\d+$/)).min(1),
+});
+export type ExamCase = z.infer<typeof ExamCaseSchema>;
+
+export async function readExamCases(file: string): Promise<ExamCase[]> {
+  const lines = (await readFile(file, "utf8")).split("\n").filter((l) => l.trim());
+  const cases = lines.map((line) => ExamCaseSchema.parse(JSON.parse(line)));
+  if (new Set(cases.map((c) => c.id)).size !== cases.length) throw new Error("Question ids must be unique");
+  return cases;
+}
+
+/** Both contestants get exactly this text. It never contains the answer. */
+export function formatQuestion({ question, options }: ExamCase): string {
+  const lines = Object.entries(options).map(([letter, text]) => `${letter}: ${text}`);
+  return `${question}\n${lines.join("\n")}\n\n请逐项判断各选项，并在结论的最后写明答案，格式为“应选：”加选项字母。可能只有一项符合题目要求，也可能有多项。`;
+}
+
+/** Reads the letters after the last "应选："; undefined if the text does not commit to an answer. */
+export function parseChoice(text: string): string | undefined {
+  const last = [...text.matchAll(/应选[：:\s]*([A-D](?:[、,，和\s]*[A-D])*)/g)].at(-1)?.[1];
+  return last ? normalize(last.match(/[A-D]/g)!) : undefined;
+}
+
+const normalize = (letters: readonly string[]) => [...new Set(letters)].sort().join("");
+
+/**
+ * - "no_answer": no letter was given, for example because the agent asked back or withheld its analysis
+ * - "missing_evidence": an article the answer rests on was not retrieved, so the search is at fault
+ * - "wrong_analysis": everything needed was there and the conclusion is still wrong
+ */
+export type Outcome = "correct" | "no_answer" | "missing_evidence" | "wrong_analysis" | "error";
+
+export interface QuoteCheck {
+  total: number;
+  /** Copied word for word from the article they name. */
+  exact: number;
+  /** The named article is stored but does not contain these words. */
+  altered: number;
+  /** Names a law or article that is not stored, so it cannot be judged. */
+  unknown: number;
+}
+
+export interface ExamResult {
+  id: string;
+  outcome: Outcome;
+  choice?: string;
+  quotes: QuoteCheck;
+  /** Expected articles among the retrieved ones; only known for the agent. */
+  missing?: string[];
+  seconds: number;
+  costUsd: number | null;
+  /** The complete answer, for reading it afterwards. */
+  text: string;
+}
+
+export type Contestant = (testCase: ExamCase) => Promise<Omit<ExamResult, "id" | "seconds" | "outcome">>;
+
+export function judge(testCase: ExamCase, choice: string | undefined, missing: readonly string[] = []): Outcome {
+  if (!choice) return "no_answer";
+  if (choice === normalize(testCase.answer)) return "correct";
+  return missing.length > 0 ? "missing_evidence" : "wrong_analysis";
+}
+
+const NO_QUOTES: QuoteCheck = { total: 0, exact: 0, altered: 0, unknown: 0 };
+const withoutSpace = (text: string) => text.replace(/\s/g, "");
+
+export interface Quote {
+  /** For example "民法典第五百八十五条". */
+  label: string;
+  quote: string;
+}
+
+/** Looks up every named article again, so that the result does not rely on the contestant's own sources. */
+export async function checkQuotes(quotes: readonly Quote[], retriever: Retriever, asOf: string): Promise<QuoteCheck> {
+  const check = { ...NO_QUOTES, total: quotes.length };
+  for (const { label, quote } of quotes) {
+    const { evidence } = await retriever.search({ query: label, asOf, limit: 5 });
+    const cited = evidence.filter((e) => e.match.cited);
+    if (cited.length === 0) check.unknown++;
+    else if (quote.trim() && cited.some((e) => withoutSpace(e.text).includes(withoutSpace(quote)))) check.exact++;
+    else check.altered++;
+  }
+  return check;
+}
+
+/** `createFor` receives the day to answer as of, because an agent is bound to its "today". */
+export function agentContestant(createFor: (asOf: string) => Agent, retriever: Retriever): Contestant {
+  return async (testCase) => {
+    for await (const event of createFor(testCase.asOf).run([{ role: "user", content: formatQuestion(testCase) }])) {
+      if (event.type !== "answer") continue;
+      const { answer, usage, evidenceIds } = event;
+      const missing = testCase.expected.filter((id) => !evidenceIds.includes(id));
+      const costUsd = usage.estimatedCostUsd;
+      if (answer.kind !== "research") {
+        const text = answer.kind === "notice" ? answer.text : answer.questions.join("\n");
+        return { quotes: NO_QUOTES, missing, costUsd, text };
+      }
+      const quotes = answer.points.flatMap((p) => p.citations);
+      return {
+        choice: parseChoice(answer.conclusion),
+        quotes: await checkQuotes(quotes, retriever, testCase.asOf),
+        missing,
+        costUsd,
+        text: [...answer.points.map((p) => `- ${p.text}（${p.citations.map((c) => `${c.label}：“${c.quote}”`).join("；")}）`), answer.conclusion].join("\n"),
+      };
+    }
+    throw new Error("The agent finished without an answer");
+  };
+}
+
+const ClosedBookSchema = z.object({
+  points: z
+    .array(
+      z.object({
+        text: z.string(),
+        citations: z.array(z.object({ law: z.string(), article: z.number().int(), quote: z.string() })).max(5),
+      }),
+    )
+    .max(8),
+  conclusion: z.string().min(1),
+});
+
+/** The same model with the same amount of thinking, but from memory instead of retrieved statutes. */
+export function closedBookContestant(llm: LLMProvider, retriever: Retriever): Contestant {
+  return async (testCase) => {
+    const system = `你是中国民事法律专家。今天是 ${testCase.asOf}，按当时有效的法律回答问题。
+输出字段：
+- points：分析要点。citations 写明依据：law 是法律简称，如“民法典”；article 是条文编号，如 585；quote 是该条原文中的一句，逐字写出，不要概括。
+- conclusion：直接回答问题，必须与要点一致。`;
+    const { data, usage } = await structuredOutput(
+      llm,
+      {
+        messages: [
+          { role: "system", content: system },
+          { role: "user", content: formatQuestion(testCase) },
+        ],
+        thinking: "low",
+        maxTokens: 8_000,
+      },
+      ClosedBookSchema,
+    );
+    const quotes = data.points.flatMap((p) => p.citations.map((c) => ({ label: `${c.law}第${c.article}条`, quote: c.quote })));
+    return {
+      choice: parseChoice(data.conclusion),
+      quotes: await checkQuotes(quotes, retriever, testCase.asOf),
+      costUsd: usage.estimatedCostUsd,
+      text: [...data.points.map((p) => `- ${p.text}（${p.citations.map((c) => `${c.law}第${c.article}条：“${c.quote}”`).join("；")}）`), data.conclusion].join("\n"),
+    };
+  };
+}
+
+/** Answers every question once, a few at a time. A failed question is recorded and does not stop the rest. */
+export async function runExam(
+  contestant: Contestant,
+  cases: readonly ExamCase[],
+  { concurrency = 4, onResult }: { concurrency?: number; onResult?: (result: ExamResult) => void } = {},
+): Promise<ExamResult[]> {
+  const results = new Array<ExamResult>(cases.length);
+  let next = 0;
+  const worker = async () => {
+    for (let i = next++; i < cases.length; i = next++) {
+      const testCase = cases[i]!;
+      const startedAt = performance.now();
+      const seconds = () => (performance.now() - startedAt) / 1000;
+      try {
+        const given = await contestant(testCase);
+        results[i] = { id: testCase.id, seconds: seconds(), outcome: judge(testCase, given.choice, given.missing), ...given };
+      } catch (error) {
+        const text = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+        results[i] = { id: testCase.id, seconds: seconds(), outcome: "error", quotes: NO_QUOTES, costUsd: null, text };
+      }
+      onResult?.(results[i]!);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, cases.length) }, worker));
+  return results;
+}

@@ -27,7 +27,7 @@ const usage: Usage = {
   attempts: 1,
 };
 const STEP: AgentEvent = { type: "step", step: { name: "understand" } };
-const ANSWER: AgentEvent = { type: "answer", answer: { kind: "notice", text: "你好" }, usage };
+const ANSWER: AgentEvent = { type: "answer", answer: { kind: "notice", text: "你好" }, usage, evidenceIds: [] };
 
 /** Yields the given events in order; an Error is thrown instead. */
 const scripted = (...events: (AgentEvent | Error)[]): Agent => ({
