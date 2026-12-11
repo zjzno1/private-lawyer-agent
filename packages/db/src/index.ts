@@ -1,3 +1,4 @@
+export { createArticleStore, listUnindexed, saveArticleIndex, type ArticleIndexInput } from "./article-store";
 export { createDatabase, migrateDatabase, type Database } from "./client";
 export {
   findVersion,

@@ -1,5 +1,17 @@
 import { sql } from "drizzle-orm";
-import { check, date, integer, pgTable, primaryKey, text, timestamp, unique } from "drizzle-orm/pg-core";
+import {
+  check,
+  customType,
+  date,
+  foreignKey,
+  integer,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  unique,
+  vector,
+} from "drizzle-orm/pg-core";
 
 /**
  * Dates are calendar dates and stay "YYYY-MM-DD" strings end to end. A JS Date would add a time and a
@@ -12,6 +24,8 @@ export const laws = pgTable("laws", {
   id: text().primaryKey(),
   title: text().notNull(),
   shortTitle: text("short_title").notNull(),
+  /** Other names people use when citing the law, e.g. "合同编通则解释". */
+  aliases: text().array().notNull().default([]),
   type: text({ enum: ["law", "judicial_interpretation"] }).notNull(),
   issuer: text().notNull(),
 });
@@ -68,5 +82,33 @@ export const articles = pgTable(
     unique("articles_id").on(t.id),
     check("articles_number_positive", sql`${t.number} > 0`),
     check("articles_text_not_empty", sql`length(${t.text}) > 0`),
+  ],
+);
+
+const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
+
+/**
+ * Search data derived from `articles`; it can be dropped and rebuilt at any time.
+ * There is deliberately no HNSW index: an exact scan over a few thousand rows takes milliseconds and
+ * finds every match, while an approximate index would filter by date only after picking its neighbours.
+ */
+export const articleIndex = pgTable(
+  "article_index",
+  {
+    versionId: text("version_id").notNull(),
+    number: integer().notNull(),
+    /** Embedding model, dictionary and text layout used. Rows built differently must not be compared. */
+    indexVersion: text("index_version").notNull(),
+    /** `articles.content_hash` at indexing time; a difference means the row is stale. */
+    contentHash: text("content_hash").notNull(),
+    terms: tsvector().notNull(),
+    termCount: integer("term_count").notNull(),
+    embedding: vector({ dimensions: 1024 }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.versionId, t.number] }),
+    foreignKey({ columns: [t.versionId, t.number], foreignColumns: [articles.versionId, articles.number] }).onDelete(
+      "cascade",
+    ),
   ],
 );

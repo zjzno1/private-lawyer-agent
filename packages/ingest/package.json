@@ -6,6 +6,7 @@
   "scripts": {
     "build": "tsx src/cli/build.ts",
     "import": "tsx --env-file-if-exists=../../.env src/cli/import.ts",
+    "index": "tsx --env-file-if-exists=../../.env src/cli/index.ts",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {

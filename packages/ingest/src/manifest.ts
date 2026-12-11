@@ -8,6 +8,8 @@ export const SourceSchema = z.object({
     id: z.string().regex(/^[a-z0-9-]+$/),
     title: z.string().min(1),
     shortTitle: z.string().min(1),
+    /** Other names people use when citing the law. */
+    aliases: z.array(z.string().min(1)),
     type: z.enum(["law", "judicial_interpretation"]),
     issuer: z.string().min(1),
   }),

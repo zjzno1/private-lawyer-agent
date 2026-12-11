@@ -42,6 +42,13 @@ module.exports = {
       to: { path: "^apps/" },
     },
     {
+      name: "evaluation-is-offline-only",
+      severity: "error",
+      comment: "packages/evaluation measures quality from the outside. Runtime code must not depend on it.",
+      from: { path: "^(apps|packages)/", pathNot: "^packages/evaluation/" },
+      to: { path: "^packages/evaluation/" },
+    },
+    {
       name: "ingest-is-offline-only",
       severity: "error",
       comment:

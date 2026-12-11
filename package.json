@@ -20,6 +20,9 @@
     "db:migrate": "pnpm --filter @pla/db migrate",
     "data:build": "pnpm --filter @pla/ingest run build",
     "data:import": "pnpm --filter @pla/ingest run import",
+    "data:index": "pnpm --filter @pla/ingest run index",
+    "data:search": "pnpm --silent --filter @pla/evaluation run search",
+    "eval:retrieval": "pnpm --silent --filter @pla/evaluation run retrieval",
     "check": "pnpm lint && pnpm typecheck && pnpm test"
   },
   "devDependencies": {

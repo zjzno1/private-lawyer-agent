@@ -5,7 +5,8 @@
       "title": "中华人民共和国民法典",
       "shortTitle": "民法典",
       "type": "law",
-      "issuer": "全国人民代表大会"
+      "issuer": "全国人民代表大会",
+      "aliases": []
     },
     "version": {
       "id": "civil-code-2020",
@@ -31,7 +32,8 @@
       "title": "中华人民共和国合同法",
       "shortTitle": "合同法",
       "type": "law",
-      "issuer": "全国人民代表大会"
+      "issuer": "全国人民代表大会",
+      "aliases": []
     },
     "version": {
       "id": "contract-law-1999",
@@ -58,7 +60,12 @@
       "title": "最高人民法院关于适用《中华人民共和国民法典》总则编若干问题的解释",
       "shortTitle": "民法典总则编解释",
       "type": "judicial_interpretation",
-      "issuer": "最高人民法院"
+      "issuer": "最高人民法院",
+      "aliases": [
+        "总则编解释",
+        "总则编司法解释",
+        "民法典总则编司法解释"
+      ]
     },
     "version": {
       "id": "spc-civil-code-general-provisions-2022",
@@ -85,7 +92,12 @@
       "title": "最高人民法院关于适用《中华人民共和国民法典》合同编通则若干问题的解释",
       "shortTitle": "民法典合同编通则解释",
       "type": "judicial_interpretation",
-      "issuer": "最高人民法院"
+      "issuer": "最高人民法院",
+      "aliases": [
+        "合同编通则解释",
+        "合同编通则司法解释",
+        "民法典合同编通则司法解释"
+      ]
     },
     "version": {
       "id": "spc-civil-code-contract-general-2023",

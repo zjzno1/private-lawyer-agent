@@ -1,17 +1,12 @@
-import { createDatabase, createPool, findVersion, getArticle, listArticles, migrateDatabase, saveLawVersion, type Database } from "@pla/db";
-import { randomUUID } from "node:crypto";
+import { findVersion, getArticle, listArticles, saveLawVersion } from "@pla/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { readArticles, readManifest } from "../src/data-dir";
 import { importLaw } from "../src/import";
+import { createTestDatabase, hasDatabase, type TestDatabase } from "./test-database";
 
-const url = process.env.DATABASE_URL;
-
-/** Uses a throwaway database, so the developer's data is never touched. */
-describe.runIf(url)("import (integration)", () => {
-  const name = `pla_test_${randomUUID().slice(0, 8)}`;
-  const admin = createPool({ connectionString: url ?? "", max: 1 });
-  let pool: ReturnType<typeof createPool>;
-  let db: Database;
+describe.runIf(hasDatabase)("import (integration)", () => {
+  let test: TestDatabase;
+  let db: TestDatabase["db"];
 
   const importAll = async () => {
     const results = [];
@@ -20,19 +15,11 @@ describe.runIf(url)("import (integration)", () => {
   };
 
   beforeAll(async () => {
-    await admin.query(`CREATE DATABASE ${name}`);
-    const testUrl = new URL(url ?? "");
-    testUrl.pathname = `/${name}`;
-    pool = createPool({ connectionString: testUrl.href });
-    db = createDatabase(pool);
-    await migrateDatabase(db);
+    test = await createTestDatabase();
+    db = test.db;
   });
 
-  afterAll(async () => {
-    await pool.end();
-    await admin.query(`DROP DATABASE ${name}`);
-    await admin.end();
-  });
+  afterAll(() => test.drop());
 
   it("imports everything once and changes nothing the second time", async () => {
     const first = await importAll();
@@ -91,7 +78,7 @@ describe.runIf(url)("import (integration)", () => {
 
   it("lets the database reject overlapping versions of one law", async () => {
     const insert = (id: string, from: string, to: string | null) =>
-      pool.query(
+      test.pool.query(
         `INSERT INTO law_versions (id, law_id, document_number, adopted_on, published_on, effective_from, effective_to,
            article_count, source_url, source_publisher, source_sha256)
          VALUES ($1, 'contract-law', 'x', $2, $2, $2, $3, 1, 'u', 'p', 'h')`,
