@@ -1,15 +1,20 @@
 import { ReadinessSchema } from "@pla/shared";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/app";
-import { createChatService } from "../src/services/chat";
 import type { Probe } from "../src/services/readiness";
+
+/** Health checks must not reach the chat services. */
+const unused = () => {
+  throw new Error("not expected");
+};
 
 function appWith(db: Probe) {
   return createApp({
     probes: { db },
     corsOrigins: ["http://localhost:3010"],
     version: "0.0.0-test",
-    chat: createChatService(null),
+    chat: { stream: unused },
+    conversations: { list: unused, get: unused, remove: unused },
   });
 }
 

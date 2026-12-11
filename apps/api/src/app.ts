@@ -1,8 +1,11 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { chatRoutes, type ChatRoutesOptions } from "./routes/chat";
+import { conversationRoutes } from "./routes/conversations";
 import { healthRoutes } from "./routes/health";
 import type { ChatService } from "./services/chat";
+import type { ConversationService } from "./services/conversations";
+import { describeError } from "./services/log";
 import type { ReadinessProbes } from "./services/readiness";
 
 export interface AppDeps {
@@ -10,6 +13,7 @@ export interface AppDeps {
   corsOrigins: string[];
   version: string;
   chat: ChatService;
+  conversations: ConversationService;
   chatOptions?: ChatRoutesOptions;
 }
 
@@ -24,10 +28,11 @@ export function createApp(deps: AppDeps): Hono {
 
   app.route("/", healthRoutes(deps.probes, deps.version));
   app.route("/api/v1", chatRoutes(deps.chat, deps.chatOptions));
+  app.route("/api/v1/conversations", conversationRoutes(deps.conversations));
 
   app.notFound((c) => c.json({ error: { code: "not_found", message: "Route not found" } }, 404));
   app.onError((err, c) => {
-    console.error("[api] unhandled error:", err);
+    console.error("[api] unhandled error:", describeError(err));
     return c.json({ error: { code: "internal_error", message: "Internal server error" } }, 500);
   });
 

@@ -1,25 +1,24 @@
-import { ChatBodySchema, type ApiError } from "@pla/shared";
+import { ChatBodySchema } from "@pla/shared";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { streamSSE } from "hono/streaming";
 import type { ChatService } from "../services/chat";
+import { errorBody, requireOwner, type OwnerEnv } from "./owner";
 
-const MAX_BODY_BYTES = 1024 * 1024;
+/** Room for the longest question, even if every character is escaped. */
+const MAX_BODY_BYTES = 64 * 1024;
 
 export interface ChatRoutesOptions {
   /** Proxies drop idle connections (often after 60-100 s), so quiet streams send a comment line. */
   heartbeatMs?: number;
 }
 
-function errorBody(code: ApiError["code"], message: string): { error: ApiError } {
-  return { error: { code, message } };
-}
-
-export function chatRoutes(chat: ChatService, { heartbeatMs = 15_000 }: ChatRoutesOptions = {}): Hono {
-  const app = new Hono();
+export function chatRoutes(chat: ChatService, { heartbeatMs = 15_000 }: ChatRoutesOptions = {}): Hono<OwnerEnv> {
+  const app = new Hono<OwnerEnv>();
 
   app.post(
     "/chat",
+    requireOwner,
     bodyLimit({
       maxSize: MAX_BODY_BYTES,
       onError: (c) => c.json(errorBody("invalid_request", "Request body is too large"), 413),
@@ -42,7 +41,7 @@ export function chatRoutes(chat: ChatService, { heartbeatMs = 15_000 }: ChatRout
 
         const heartbeat = setInterval(() => void stream.write(": ping\n\n"), heartbeatMs);
         try {
-          for await (const event of chat.stream(parsed.data, controller.signal)) {
+          for await (const event of chat.stream(c.get("owner"), parsed.data, controller.signal)) {
             await stream.writeSSE({ data: JSON.stringify(event) });
           }
         } finally {

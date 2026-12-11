@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { readArticles, readManifest } from "../src/data-dir";
 import { importLaw } from "../src/import";
 import { indexArticles } from "../src/index-articles";
-import { createTestDatabase, hasDatabase, type TestDatabase } from "./test-database";
+import { createTestDatabase, hasDatabase, type TestDatabase } from "../../db/test/test-database";
 
 /** Deterministic stand-in for the model: texts that share characters get similar vectors. */
 const embedder: Embedder = {

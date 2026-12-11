@@ -52,6 +52,9 @@ export const EnvSchema = z.object({
   AGENT_MAX_STEPS: z.coerce.number().int().positive().default(24),
   AGENT_MAX_RETRIES: z.coerce.number().int().min(0).max(5).default(2),
   AGENT_MAX_RUN_SECONDS: z.coerce.number().int().positive().default(180),
+
+  // Conversations hold personal facts, so they are deleted after this many days without a new question.
+  CONVERSATION_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(90),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

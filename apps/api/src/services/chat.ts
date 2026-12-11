@@ -1,38 +1,76 @@
 import { AgentTimeoutError, type Agent } from "@pla/core/agent";
 import { LLMError, type LLMErrorCode } from "@pla/core/llm";
 import { IndexNotReadyError } from "@pla/core/retrieval";
-import type { ApiError, ChatBody, ChatEvent } from "@pla/shared";
+import type { ConversationStore, OpenTurn } from "@pla/db";
+import { answerToText, type ApiError, type ChatBody, type ChatEvent, type ChatTurn, type Step } from "@pla/shared";
+import { describeError } from "./log";
+
+/** Questions, with their answers, that the model sees. Older ones are dropped to keep prompts short. */
+const MAX_HISTORY_TURNS = 10;
 
 export interface ChatService {
   /** Never throws: failures are reported as a final `error` event. */
-  stream(body: ChatBody, signal: AbortSignal): AsyncIterable<ChatEvent>;
+  stream(owner: string, body: ChatBody, signal: AbortSignal): AsyncIterable<ChatEvent>;
 }
 
 /** `agent` is null when no LLM key is configured. */
-export function createChatService(agent: Agent | null): ChatService {
+export function createChatService(agent: Agent | null, store: ConversationStore): ChatService {
   return {
-    async *stream(body, signal) {
+    async *stream(owner, body, signal) {
+      let turn: OpenTurn | undefined;
+      try {
+        turn =
+          "retry" in body
+            ? await store.reopen(owner, body.conversationId)
+            : await store.ask(owner, body.content, body.conversationId);
+      } catch (err) {
+        logError(err, []);
+        yield { type: "error", error: toApiError(err) };
+        return;
+      }
+      if (!turn) {
+        yield { type: "error", error: { code: "not_found", message: "这个对话不存在或已被删除。" } };
+        return;
+      }
       // Sent before calling the model so that the client gets feedback immediately.
-      yield { type: "start" };
+      yield { type: "start", conversationId: turn.conversationId };
+
+      const stored = turn.turns.at(-1)!;
+      if (stored.answer) {
+        // The connection broke after the answer was stored. Send it again instead of paying for a new one.
+        for (const step of stored.steps) yield { type: "step", step };
+        yield { type: "answer", answer: stored.answer };
+        yield { type: "done" };
+        return;
+      }
       if (!agent) {
         yield { type: "error", error: { code: "llm_not_configured", message: "服务端尚未配置模型密钥。" } };
         return;
       }
 
       const startedAt = Date.now();
-      const steps: string[] = [];
+      const steps: Step[] = [];
       try {
-        for await (const event of agent.run(body.messages, signal)) {
+        for await (const event of agent.run(toHistory(turn.turns), signal)) {
           if (event.type === "step") {
-            steps.push(event.step.name);
+            steps.push(event.step);
             yield event;
             continue;
           }
           const { answer, usage } = event;
           const latencyMs = Date.now() - startedAt;
           // Metadata only: questions and answers may contain personal information.
-          console.log("[chat] done", JSON.stringify({ kind: answer.kind, steps, ...usage, latencyMs }));
+          console.log("[chat] done", JSON.stringify({ kind: answer.kind, steps: names(steps), ...usage, latencyMs }));
+          // Stored first, so that an answer the user has seen is also there after a reload.
+          const saved = await store.saveAnswer(turn, answer, steps).catch((err: unknown) => {
+            logError(err, steps);
+            return false;
+          });
           yield { type: "answer", answer };
+          if (!saved) {
+            yield { type: "error", error: NOT_SAVED };
+            return;
+          }
           yield {
             type: "done",
             usage: { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, latencyMs },
@@ -48,16 +86,32 @@ export function createChatService(agent: Agent | null): ChatService {
   };
 }
 
-function logError(err: unknown, steps: string[]): void {
+/** The conversation as the model sees it. Questions that were never answered stay, as they may hold facts. */
+function toHistory(turns: OpenTurn["turns"]): ChatTurn[] {
+  return turns.slice(-MAX_HISTORY_TURNS).flatMap(({ question, answer }): ChatTurn[] => [
+    { role: "user", content: question },
+    ...(answer ? [{ role: "assistant" as const, content: answerToText(answer), kind: answer.kind }] : []),
+  ]);
+}
+
+/** Step names only: the search queries of a step are derived from the user's question. */
+const names = (steps: Step[]) => steps.map((s) => s.name);
+
+function logError(err: unknown, done: Step[]): void {
+  const steps = names(done);
   if (err instanceof LLMError) {
     console.error("[chat] llm error", JSON.stringify({ code: err.code, status: err.status, steps }));
   } else if (err instanceof AgentTimeoutError || err instanceof IndexNotReadyError) {
     console.error(`[chat] ${err.name}: ${err.message}`, JSON.stringify({ steps }));
   } else {
-    console.error("[chat] unexpected error:", err);
+    console.error("[chat] unexpected error:", describeError(err));
   }
 }
 
+const NOT_SAVED: ApiError = {
+  code: "internal_error",
+  message: "回答没有保存成功，刷新页面后会丢失。需要的话请先复制。",
+};
 const LLM_UNAVAILABLE: ApiError = { code: "llm_unavailable", message: "模型服务暂时不可用，请稍后重试。" };
 const LLM_INVALID_OUTPUT: ApiError = { code: "llm_unavailable", message: "模型没有返回有效的结果，请重试。" };
 const TIMEOUT: ApiError = { code: "llm_timeout", message: "分析超时，请重试，或者把问题拆小一些。" };

@@ -1,8 +1,8 @@
 "use client";
 
-import { answerToText, type Answer, type ChatEvent, type ChatTurn, type Step } from "@pla/shared";
+import type { Answer, ChatBody, ChatEvent, ConversationTurn, Step } from "@pla/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChatRequestError, streamChat, toHistory } from "./chat-client";
+import { ChatRequestError, getConversation, streamChat } from "./chat-client";
 
 export interface UiMessage {
   id: string;
@@ -15,17 +15,22 @@ export interface UiMessage {
   error?: string;
 }
 
-function toTurn(message: UiMessage): ChatTurn {
-  if (message.role === "user") return { role: "user", content: message.content };
-  const { answer } = message;
-  return answer
-    ? { role: "assistant", content: answerToText(answer), kind: answer.kind }
-    : { role: "assistant", content: "" };
-}
-
 // crypto.randomUUID only exists on HTTPS and localhost, so it would break over a plain LAN address.
 let nextId = 0;
 const newId = () => `m${++nextId}`;
+
+const userMessage = (content: string): UiMessage => ({ id: newId(), role: "user", content, status: "done", steps: [] });
+
+/** A stored conversation as messages. A question without an answer was stopped or failed. */
+export function toMessages(turns: ConversationTurn[]): UiMessage[] {
+  return turns.flatMap(({ question, answer, steps }) => {
+    const reply = { id: newId(), role: "assistant" as const, content: "", steps };
+    return [
+      userMessage(question),
+      answer ? { ...reply, status: "done", answer } : { ...reply, status: "error", error: "这个问题还没有得到回答。" },
+    ];
+  });
+}
 
 function applyEvent(message: UiMessage, event: ChatEvent): UiMessage {
   switch (event.type) {
@@ -42,14 +47,27 @@ function applyEvent(message: UiMessage, event: ChatEvent): UiMessage {
   }
 }
 
+/** The open conversation is kept in the address, so that a reload or a bookmark returns to it. */
+const PARAM = "c";
+function setAddress(id: string | undefined): void {
+  const url = new URL(window.location.href);
+  if (id) url.searchParams.set(PARAM, id);
+  else url.searchParams.delete(PARAM);
+  window.history.replaceState(window.history.state, "", url);
+}
+
 export function useChat() {
   const [messages, setMessages] = useState<UiMessage[]>([]);
+  const [conversationId, setConversationId] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string>();
+  /** The answer or the conversation being loaded. Only one at a time. */
   const controllerRef = useRef<AbortController | null>(null);
+  /** Whether the server has the last question. If not, a retry has to send it again. */
+  const storedRef = useRef(false);
 
-  useEffect(() => () => controllerRef.current?.abort(), []);
-
-  const run = useCallback(async (conversation: UiMessage[]) => {
+  const run = useCallback(async (conversation: UiMessage[], body: ChatBody) => {
     const controller = new AbortController();
     controllerRef.current = controller;
     const answer: UiMessage = { id: newId(), role: "assistant", content: "", status: "running", steps: [] };
@@ -57,10 +75,17 @@ export function useChat() {
       setMessages((all) => all.map((m) => (m.id === answer.id ? fn(m) : m)));
 
     setMessages([...conversation, answer]);
+    setLoadError(undefined);
     setBusy(true);
     try {
-      const history = toHistory(conversation.map(toTurn));
-      for await (const event of streamChat(history, controller.signal)) {
+      for await (const event of streamChat(body, controller.signal)) {
+        // After reset() or open() another conversation is on screen.
+        if (controllerRef.current !== controller) return;
+        if (event.type === "start") {
+          storedRef.current = true;
+          setConversationId(event.conversationId);
+          setAddress(event.conversationId);
+        }
         update((m) => applyEvent(m, event));
       }
     } catch (err) {
@@ -71,7 +96,6 @@ export function useChat() {
         update((m) => ({ ...m, status: "error", error }));
       }
     } finally {
-      // After reset() a newer run may already own the state.
       if (controllerRef.current === controller) {
         controllerRef.current = null;
         setBusy(false);
@@ -83,26 +107,71 @@ export function useChat() {
     (text: string) => {
       const content = text.trim();
       if (!content || controllerRef.current) return;
-      void run([...messages, { id: newId(), role: "user", content, status: "done", steps: [] }]);
+      storedRef.current = false;
+      void run([...messages, userMessage(content)], { conversationId, content });
     },
-    [messages, run],
+    [messages, conversationId, run],
   );
 
-  /** Replaces the last answer with a new one. */
+  /** Replaces the last answer, which failed or was stopped, with a new one. */
   const retry = useCallback(() => {
     if (controllerRef.current) return;
     const lastUser = messages.findLastIndex((m) => m.role === "user");
-    if (lastUser >= 0) void run(messages.slice(0, lastUser + 1));
-  }, [messages, run]);
+    if (lastUser < 0) return;
+    void run(
+      messages.slice(0, lastUser + 1),
+      conversationId && storedRef.current
+        ? { conversationId, retry: true }
+        : { conversationId, content: messages[lastUser]!.content },
+    );
+  }, [messages, conversationId, run]);
 
   const stop = useCallback(() => controllerRef.current?.abort(), []);
 
   const reset = useCallback(() => {
     controllerRef.current?.abort();
     controllerRef.current = null;
+    storedRef.current = false;
     setBusy(false);
+    setLoading(false);
+    setLoadError(undefined);
     setMessages([]);
+    setConversationId(undefined);
+    setAddress(undefined);
   }, []);
 
-  return { messages, busy, send, retry, stop, reset };
+  const open = useCallback(
+    async (id: string) => {
+      reset();
+      const controller = new AbortController();
+      controllerRef.current = controller;
+      setLoading(true);
+      // Set before loading: if that fails, a reload tries the same conversation again.
+      setAddress(id);
+      try {
+        const { turns } = await getConversation(id, controller.signal);
+        if (controllerRef.current !== controller) return;
+        storedRef.current = true;
+        setMessages(toMessages(turns));
+        setConversationId(id);
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        setLoadError(err instanceof ChatRequestError ? err.message : "无法读取这个对话，请检查网络后刷新页面。");
+      } finally {
+        if (controllerRef.current === controller) {
+          controllerRef.current = null;
+          setLoading(false);
+        }
+      }
+    },
+    [reset],
+  );
+
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get(PARAM);
+    if (id) void open(id);
+    return () => controllerRef.current?.abort();
+  }, [open]);
+
+  return { messages, conversationId, busy, loading, loadError, send, retry, stop, reset, open };
 }

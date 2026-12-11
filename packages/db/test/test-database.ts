@@ -1,4 +1,4 @@
-import { createDatabase, createPool, migrateDatabase, type Database } from "@pla/db";
+import { createDatabase, createPool, migrateDatabase, type Database } from "../src/index";
 import { randomUUID } from "node:crypto";
 
 const url = process.env.DATABASE_URL;

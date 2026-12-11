@@ -1,9 +1,17 @@
-import { ApiErrorSchema, CHAT_LIMITS, ChatEventSchema, type ApiError, type ChatEvent, type ChatTurn } from "@pla/shared";
+import {
+  ApiErrorSchema,
+  ChatEventSchema,
+  ConversationListSchema,
+  ConversationSchema,
+  type ApiError,
+  type ChatBody,
+  type ChatEvent,
+  type Conversation,
+  type ConversationList,
+} from "@pla/shared";
 import { API_BASE_URL } from "./config";
 import { readSseData } from "./sse";
-
-/** Older turns are dropped to keep prompts short. Must not exceed CHAT_LIMITS.maxMessages. */
-const MAX_HISTORY = Math.min(20, CHAT_LIMITS.maxMessages);
+import { visitorToken } from "./visitor";
 
 export class ChatRequestError extends Error {
   override name = "ChatRequestError";
@@ -12,29 +20,28 @@ export class ChatRequestError extends Error {
   }
 }
 
-/** Turns to send: empty ones (failed answers) are skipped and the window always starts with a user turn. */
-export function toHistory(turns: ChatTurn[]): ChatTurn[] {
-  const recent = turns.filter((t) => t.content.trim() !== "").slice(-MAX_HISTORY);
-  const firstUser = recent.findIndex((t) => t.role === "user");
-  return firstUser < 0 ? [] : recent.slice(firstUser);
+async function request(path: string, init: RequestInit = {}): Promise<Response> {
+  const res = await fetch(`${API_BASE_URL}/api/v1${path}`, {
+    ...init,
+    headers: { ...init.headers, Authorization: `Bearer ${visitorToken()}` },
+  });
+  if (res.ok) return res;
+  const body = (await res.json().catch(() => undefined)) as { error?: unknown } | undefined;
+  const parsed = ApiErrorSchema.safeParse(body?.error);
+  throw new ChatRequestError(
+    parsed.success ? parsed.data : { code: "internal_error", message: `请求失败（HTTP ${res.status}）` },
+  );
 }
 
 /** Streams one answer. Throws if the request is rejected or the stream ends without a final event. */
-export async function* streamChat(messages: ChatTurn[], signal: AbortSignal): AsyncGenerator<ChatEvent> {
-  const res = await fetch(`${API_BASE_URL}/api/v1/chat`, {
+export async function* streamChat(body: ChatBody, signal: AbortSignal): AsyncGenerator<ChatEvent> {
+  const res = await request("/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ messages }),
+    body: JSON.stringify(body),
     signal,
   });
-
-  if (!res.ok || !res.body) {
-    const body = (await res.json().catch(() => undefined)) as { error?: unknown } | undefined;
-    const parsed = ApiErrorSchema.safeParse(body?.error);
-    throw new ChatRequestError(
-      parsed.success ? parsed.data : { code: "internal_error", message: `请求失败（HTTP ${res.status}）` },
-    );
-  }
+  if (!res.body) throw new Error("Response has no body");
 
   for await (const data of readSseData(res.body)) {
     const event = ChatEventSchema.parse(JSON.parse(data));
@@ -42,4 +49,21 @@ export async function* streamChat(messages: ChatTurn[], signal: AbortSignal): As
     if (event.type === "done" || event.type === "error") return;
   }
   throw new Error("Stream ended before completion");
+}
+
+export async function listConversations(signal: AbortSignal): Promise<ConversationList> {
+  return ConversationListSchema.parse(await (await request("/conversations", { signal })).json());
+}
+
+export async function getConversation(id: string, signal: AbortSignal): Promise<Conversation> {
+  return ConversationSchema.parse(await (await request(`/conversations/${encodeURIComponent(id)}`, { signal })).json());
+}
+
+/** Succeeds if the conversation is already gone, e.g. deleted in another tab. */
+export async function deleteConversation(id: string): Promise<void> {
+  try {
+    await request(`/conversations/${encodeURIComponent(id)}`, { method: "DELETE" });
+  } catch (err) {
+    if (!(err instanceof ChatRequestError && err.error.code === "not_found")) throw err;
+  }
 }

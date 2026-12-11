@@ -2,7 +2,7 @@ import { findVersion, getArticle, listArticles, saveLawVersion } from "@pla/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { readArticles, readManifest } from "../src/data-dir";
 import { importLaw } from "../src/import";
-import { createTestDatabase, hasDatabase, type TestDatabase } from "./test-database";
+import { createTestDatabase, hasDatabase, type TestDatabase } from "../../db/test/test-database";
 
 describe.runIf(hasDatabase)("import (integration)", () => {
   let test: TestDatabase;

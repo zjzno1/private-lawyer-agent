@@ -5,6 +5,7 @@ import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useChat } from "../lib/use-chat";
 import { ApiStatus } from "./api-status";
 import styles from "./chat.module.css";
+import { History } from "./history";
 import { Message } from "./message";
 
 const EXAMPLES = [
@@ -17,7 +18,7 @@ const EXAMPLES = [
 const FOLLOW_THRESHOLD = 80;
 
 export function Chat() {
-  const { messages, busy, send, retry, stop, reset } = useChat();
+  const { messages, conversationId, busy, loading, loadError, send, retry, stop, reset, open } = useChat();
   const [draft, setDraft] = useState("");
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -35,7 +36,7 @@ export function Chat() {
   }, [messages]);
 
   function submit(text: string) {
-    if (busy || !text.trim()) return;
+    if (busy || loading || !text.trim()) return;
     followRef.current = true;
     send(text);
     setDraft("");
@@ -57,7 +58,17 @@ export function Chat() {
       <header className={styles.header}>
         <h1 className={styles.title}>合同法律研究助手</h1>
         <ApiStatus />
-        {messages.length > 0 && (
+        <History
+          currentId={conversationId}
+          onOpen={(id) => {
+            followRef.current = true;
+            void open(id);
+          }}
+          onDeleted={(id) => {
+            if (id === conversationId) reset();
+          }}
+        />
+        {(messages.length > 0 || loadError) && (
           <button type="button" className={styles.textButton} onClick={reset}>
             新对话
           </button>
@@ -72,7 +83,13 @@ export function Chat() {
           followRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < FOLLOW_THRESHOLD;
         }}
       >
-        {messages.length === 0 ? (
+        {loading ? (
+          <p className={styles.messages}>正在读取对话…</p>
+        ) : loadError ? (
+          <p role="alert" className={styles.messages}>
+            {loadError}
+          </p>
+        ) : messages.length === 0 ? (
           <section className={styles.empty}>
             <h2 className={styles.emptyTitle}>描述你遇到的合同问题</h2>
             <p>说明签了什么、发生了什么、你想要什么结果。信息越具体，分析越有针对性。</p>
@@ -127,12 +144,12 @@ export function Chat() {
             停止
           </button>
         ) : (
-          <button key="send" type="submit" className={styles.primaryButton} disabled={!draft.trim()}>
+          <button key="send" type="submit" className={styles.primaryButton} disabled={loading || !draft.trim()}>
             发送
           </button>
         )}
         <p className={styles.disclaimer}>
-          回答由 AI 生成，不构成法律意见，重要决定请咨询律师。请勿输入身份证号、银行卡号等敏感信息。
+          回答由 AI 生成，不构成法律意见，重要决定请咨询律师。对话会保存在服务器上，可以在“历史对话”中删除，请勿输入身份证号、银行卡号等敏感信息。
         </p>
       </form>
     </div>

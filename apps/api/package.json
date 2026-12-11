@@ -13,6 +13,7 @@
     "@pla/core": "workspace:*",
     "@pla/db": "workspace:*",
     "@pla/shared": "workspace:*",
-    "hono": "^5.0.0"
+    "hono": "^5.0.0",
+    "zod": "^4.6.7"
   }
 }

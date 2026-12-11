@@ -1,15 +1,19 @@
+import type { Answer, Step } from "@pla/shared";
 import { sql } from "drizzle-orm";
 import {
   check,
   customType,
   date,
   foreignKey,
+  index,
   integer,
+  jsonb,
   pgTable,
   primaryKey,
   text,
   timestamp,
   unique,
+  uuid,
   vector,
 } from "drizzle-orm/pg-core";
 
@@ -111,4 +115,38 @@ export const articleIndex = pgTable(
       "cascade",
     ),
   ],
+);
+
+export const conversations = pgTable(
+  "conversations",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    /** SHA-256 of the visitor token. The token itself is never stored, so a leaked table opens nothing. */
+    ownerHash: text("owner_hash").notNull(),
+    title: text().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Time of the last question; decides the order of the list and when the conversation expires. */
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("conversations_owner").on(t.ownerHash, t.updatedAt.desc()), index("conversations_updated").on(t.updatedAt)],
+);
+
+/**
+ * One question with its answer. Keeping both in one row means that an answer can never end up next to
+ * another question, even if two tabs ask at the same time.
+ */
+export const conversationTurns = pgTable(
+  "conversation_turns",
+  {
+    conversationId: uuid("conversation_id")
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    position: integer().notNull(),
+    question: text().notNull(),
+    /** A full copy including the cited articles, so it still shows what the user saw after the laws are re-imported. */
+    answer: jsonb().$type<Answer>(),
+    steps: jsonb().$type<Step[]>().notNull().default([]),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.conversationId, t.position] })],
 );

@@ -65,8 +65,11 @@ Ask a question over HTTP (progress and the answer arrive as server-sent events):
 ```bash
 curl -N localhost:8787/api/v1/chat \
   -H 'content-type: application/json' \
-  -d '{"messages":[{"role":"user","content":"合同里的违约金定得太高，可以要求降低吗？"}]}'
+  -H "authorization: Bearer $TOKEN" \
+  -d '{"content":"合同里的违约金定得太高，可以要求降低吗？"}'
 ```
+
+`TOKEN` identifies the visitor. Choose a random one, e.g. `TOKEN=$(openssl rand -hex 32)`, and keep it to continue the conversation.
 
 Or run the agent directly and see every step, its duration and its cost:
 
@@ -94,6 +97,25 @@ understand ─► search ─► analyze ─► verify ─► answer
 Verification guarantees that a quoted article exists and says exactly that. It does not guarantee that the legal reasoning is right.
 
 Answers are shown only after verification, so the stream carries progress steps instead of tokens.
+
+## Conversations
+
+Questions and answers are stored in PostgreSQL, so a conversation survives a reload and can be continued later.
+
+There are no accounts. The browser creates a random token and sends it with every request; the server stores only its SHA-256. Whoever has the token can read and delete the conversations, and a lost token cannot be recovered. To everybody else a conversation looks as if it did not exist.
+
+| Request | Effect |
+|---|---|
+| `POST /api/v1/chat` with `{"content"}` | Ask in a new conversation; the `start` event carries its id |
+| `POST /api/v1/chat` with `{"conversationId", "content"}` | Ask a follow-up question |
+| `POST /api/v1/chat` with `{"conversationId", "retry": true}` | Answer the last question if it has no answer yet, otherwise send the stored answer again |
+| `GET /api/v1/conversations` | The 100 most recently used conversations |
+| `GET /api/v1/conversations/:id` | All questions and answers |
+| `DELETE /api/v1/conversations/:id` | Delete the conversation for good |
+
+The history given to the model (the last ten questions) comes from the database, not from the client. Stopping an answer or closing the page cancels the run and keeps the question.
+
+A conversation is deleted once it has had no new question for `CONVERSATION_RETENTION_DAYS` (90 by default). The texts are stored unencrypted, so restrict access to the database and its backups. There is no rate limit yet: add one before exposing the API to the internet.
 
 ## Statute data
 
