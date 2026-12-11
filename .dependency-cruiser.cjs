@@ -42,6 +42,14 @@ module.exports = {
       to: { path: "^apps/" },
     },
     {
+      name: "ingest-is-offline-only",
+      severity: "error",
+      comment:
+        "packages/ingest holds one-off data tooling (HTML parsing, import). Runtime code must read laws through @pla/db instead.",
+      from: { path: "^(apps|packages)/", pathNot: "^packages/ingest/" },
+      to: { path: "^packages/ingest/" },
+    },
+    {
       name: "web-only-uses-shared",
       severity: "error",
       comment:

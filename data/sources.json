@@ -1,0 +1,109 @@
+[
+  {
+    "law": {
+      "id": "civil-code",
+      "title": "中华人民共和国民法典",
+      "shortTitle": "民法典",
+      "type": "law",
+      "issuer": "全国人民代表大会"
+    },
+    "version": {
+      "id": "civil-code-2020",
+      "documentNumber": "中华人民共和国主席令第四十五号",
+      "adoptedOn": "2020-05-28",
+      "publishedOn": "2020-05-28",
+      "effectiveFrom": "2021-01-01",
+      "effectiveTo": null,
+      "articleCount": 1260
+    },
+    "source": {
+      "url": "https://www.stats.gov.cn/gk/tjfg/xgfxfg/202503/t20250312_1958939.html",
+      "publisher": "国家统计局（转自国家法律法规数据库）",
+      "retrievedOn": "2026-12-11",
+      "file": "civil-code-2020.html",
+      "selector": ".detail-text-content .txt-content",
+      "sha256": "161fec0a908e75e08e62e3bbbaec19b8d207ff8f777a09d4db0f1b9787a6472f"
+    }
+  },
+  {
+    "law": {
+      "id": "contract-law",
+      "title": "中华人民共和国合同法",
+      "shortTitle": "合同法",
+      "type": "law",
+      "issuer": "全国人民代表大会"
+    },
+    "version": {
+      "id": "contract-law-1999",
+      "documentNumber": "中华人民共和国主席令第十五号",
+      "adoptedOn": "1999-03-15",
+      "publishedOn": "1999-03-15",
+      "effectiveFrom": "1999-10-01",
+      "effectiveTo": "2021-01-01",
+      "articleCount": 428
+    },
+    "source": {
+      "url": "https://www.12306.cn/mormhweb/kygfwj/flgz/201001/t20100120_1197.html",
+      "publisher": "中国铁路客户服务中心",
+      "retrievedOn": "2026-12-11",
+      "file": "contract-law-1999.html",
+      "selector": ".content_text",
+      "endMarker": "附件",
+      "sha256": "a969f090161c2bda265eb9a21239ca597a8dd0849f43c77a092cef1a3a848945"
+    }
+  },
+  {
+    "law": {
+      "id": "spc-civil-code-general-provisions",
+      "title": "最高人民法院关于适用《中华人民共和国民法典》总则编若干问题的解释",
+      "shortTitle": "民法典总则编解释",
+      "type": "judicial_interpretation",
+      "issuer": "最高人民法院"
+    },
+    "version": {
+      "id": "spc-civil-code-general-provisions-2022",
+      "documentNumber": "法释〔2022〕6号",
+      "adoptedOn": "2021-12-30",
+      "publishedOn": "2022-02-24",
+      "effectiveFrom": "2022-03-01",
+      "effectiveTo": null,
+      "articleCount": 39
+    },
+    "source": {
+      "url": "https://www.court.gov.cn/fabu/xiangqing/347221.html",
+      "publisher": "最高人民法院",
+      "retrievedOn": "2026-12-11",
+      "file": "spc-general-provisions-2022.html",
+      "selector": ".txt_txt",
+      "endMarker": "责任编辑",
+      "sha256": "48ef73d84ce8f2c4bf00ecf9e65a5aeb33b5f2cac5cae345c7d170ac80c967ae"
+    }
+  },
+  {
+    "law": {
+      "id": "spc-civil-code-contract-general",
+      "title": "最高人民法院关于适用《中华人民共和国民法典》合同编通则若干问题的解释",
+      "shortTitle": "民法典合同编通则解释",
+      "type": "judicial_interpretation",
+      "issuer": "最高人民法院"
+    },
+    "version": {
+      "id": "spc-civil-code-contract-general-2023",
+      "documentNumber": "法释〔2023〕13号",
+      "adoptedOn": "2023-05-23",
+      "publishedOn": "2023-12-04",
+      "effectiveFrom": "2023-12-05",
+      "effectiveTo": null,
+      "articleCount": 69
+    },
+    "source": {
+      "url": "https://www.court.gov.cn/fabu/xiangqing/419382.html",
+      "publisher": "最高人民法院",
+      "retrievedOn": "2026-12-11",
+      "file": "spc-contract-general-2023.html",
+      "selector": ".txt_txt",
+      "endMarker": "相关链接",
+      "sha256": "4c3b05e6796f435518b6e65e97cb38c26e09ee89ef04d8ee8696d3a870a45519"
+    }
+  }
+]

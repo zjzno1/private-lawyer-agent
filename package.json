@@ -17,6 +17,9 @@
     "test:watch": "vitest",
     "db:up": "docker compose up -d postgres",
     "db:down": "docker compose down",
+    "db:migrate": "pnpm --filter @pla/db migrate",
+    "data:build": "pnpm --filter @pla/ingest run build",
+    "data:import": "pnpm --filter @pla/ingest run import",
     "check": "pnpm lint && pnpm typecheck && pnpm test"
   },
   "devDependencies": {

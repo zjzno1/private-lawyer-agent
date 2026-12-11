@@ -1,0 +1,17 @@
+{
+  "name": "@pla/ingest",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsx src/cli/build.ts",
+    "import": "tsx --env-file-if-exists=../../.env src/cli/import.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@pla/core": "workspace:*",
+    "@pla/db": "workspace:*",
+    "cheerio": "^1.2.0",
+    "zod": "^4.6.7"
+  }
+}

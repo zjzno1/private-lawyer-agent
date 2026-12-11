@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./config": "./src/config/index.ts",
+    "./law": "./src/law/index.ts",
     "./llm": "./src/llm/index.ts"
   },
   "scripts": {
