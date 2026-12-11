@@ -48,6 +48,7 @@ describe("POST /api/v1/chat", () => {
     const events = parseEvents(await res.text());
     expect(events.map((e) => e.type)).toEqual(["start", "thinking", "delta", "delta", "done"]);
     expect(llm.requests[0]?.messages.map((m) => m.role)).toEqual(["system", "user"]);
+    expect(llm.requests[0]?.thinking).toBe("low");
   });
 
   it.each([

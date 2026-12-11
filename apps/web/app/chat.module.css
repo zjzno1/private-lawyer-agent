@@ -52,6 +52,8 @@
 }
 
 .scroll {
+  /* Contains the absolutely positioned screen-reader labels, which would otherwise stretch the page. */
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
