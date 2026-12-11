@@ -1,7 +1,40 @@
 :root {
   color-scheme: light dark;
+  --bg: light-dark(#f8fafc, #0d1420);
+  --surface: light-dark(#ffffff, #151e2d);
+  --muted: light-dark(#e9eef5, #1e293b);
+  --text: light-dark(#0f172a, #e6ebf2);
+  --text-muted: light-dark(#475569, #a3b1c4);
+  --border: light-dark(#cbd5e1, #334155);
+  --control-border: light-dark(#7c8ba1, #64748b);
+  --primary: light-dark(#1e3a8a, #93b4ff);
+  --on-primary: light-dark(#ffffff, #0d1420);
+  --danger: light-dark(#b91c1c, #fca5a5);
+  --success: light-dark(#15803d, #4ade80);
+  --warning: light-dark(#b45309, #fbbf24);
+
   font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: var(--bg);
+  color: var(--text);
 }
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
 body {
   margin: 0;
+}
+
+button,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 2px;
 }

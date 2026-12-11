@@ -9,7 +9,7 @@ describe("parseEnv", () => {
     expect(env.NODE_ENV).toBe("development");
     expect(env.API_PORT).toBe(8787);
     expect(env.LLM_BASE_URL).toBe("https://api.deepseek.com");
-    expect(env.LLM_MODEL).toBe("deepseek-chat");
+    expect(env.LLM_MODEL).toBe("deepseek-flash");
     expect(env.EMBEDDING_DIMENSION).toBe(1024);
     expect(env.RERANK_ENABLED).toBe(true);
     expect(env.CORS_ORIGINS).toEqual(["http://localhost:3010"]);

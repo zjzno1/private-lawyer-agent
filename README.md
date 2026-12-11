@@ -49,6 +49,20 @@ curl localhost:8787/health    # liveness
 curl localhost:8787/ready     # readiness (checks the database)
 ```
 
+Ask a question from the command line (the answer arrives as server-sent events):
+
+```bash
+curl -N localhost:8787/api/v1/chat \
+  -H 'content-type: application/json' \
+  -d '{"messages":[{"role":"user","content":"合同里的违约金定得太高，可以要求降低吗？"}]}'
+```
+
+> Statute retrieval is not connected yet: answers come from the model alone and are labelled as unverified.
+
+### Using another model
+
+Set `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL` to any OpenAI-compatible endpoint. For vendors other than DeepSeek also set `LLM_VENDOR=openai-compatible`, which stops the client from sending DeepSeek-specific parameters.
+
 ## Scripts
 
 | Command | Description |
@@ -56,6 +70,7 @@ curl localhost:8787/ready     # readiness (checks the database)
 | `pnpm dev` | Run API and web in watch mode |
 | `pnpm check` | Lint, dependency rules, type check and tests |
 | `pnpm test` | Unit tests; integration tests run when `DATABASE_URL` is set |
+| `LIVE_TEST=1 pnpm test live` | Tests against the configured LLM endpoint (uses paid tokens) |
 | `pnpm db:up` / `pnpm db:down` | Start / stop the local database |
 
 ## License

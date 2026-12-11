@@ -1,0 +1,135 @@
+"use client";
+
+import { CHAT_LIMITS } from "@pla/shared";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useChat } from "../lib/use-chat";
+import { ApiStatus } from "./api-status";
+import styles from "./chat.module.css";
+import { Message } from "./message";
+
+const EXAMPLES = [
+  "对方收了定金却把房子卖给别人，我能要求什么赔偿？",
+  "合同里的违约金定得太高，可以要求降低吗？",
+  "网购时误标成 1 元的商品，商家能取消订单吗？",
+];
+
+/** Distance from the bottom, in px, within which the view keeps following new text. */
+const FOLLOW_THRESHOLD = 80;
+
+export function Chat() {
+  const { messages, busy, send, retry, stop, reset } = useChat();
+  const [draft, setDraft] = useState("");
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const followRef = useRef(true);
+
+  // Follow the answer while it streams, unless the user scrolled up to read something.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el && followRef.current) el.scrollTop = el.scrollHeight;
+  }, [messages]);
+
+  function submit(text: string) {
+    if (busy || !text.trim()) return;
+    followRef.current = true;
+    send(text);
+    setDraft("");
+    inputRef.current?.focus();
+  }
+
+  function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key !== "Enter" || e.shiftKey) return;
+    // Enter also confirms a Chinese IME candidate. Safari reports that only through keyCode 229.
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    e.preventDefault();
+    submit(draft);
+  }
+
+  const last = messages.at(-1);
+
+  return (
+    <div className={styles.shell}>
+      <header className={styles.header}>
+        <h1 className={styles.title}>合同法律研究助手</h1>
+        <ApiStatus />
+        {messages.length > 0 && (
+          <button type="button" className={styles.textButton} onClick={reset}>
+            新对话
+          </button>
+        )}
+      </header>
+
+      <main
+        ref={scrollRef}
+        className={styles.scroll}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          followRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < FOLLOW_THRESHOLD;
+        }}
+      >
+        {messages.length === 0 ? (
+          <section className={styles.empty}>
+            <h2 className={styles.emptyTitle}>描述你遇到的合同问题</h2>
+            <p>说明签了什么、发生了什么、你想要什么结果。信息越具体，分析越有针对性。</p>
+            <ul className={styles.examples}>
+              {EXAMPLES.map((text) => (
+                <li key={text}>
+                  <button type="button" className={styles.example} onClick={() => submit(text)}>
+                    {text}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : (
+          <ol className={styles.messages}>
+            {messages.map((m) => (
+              <Message key={m.id} message={m} onRetry={m === last && !busy ? retry : undefined} />
+            ))}
+          </ol>
+        )}
+      </main>
+
+      {/* Announces state changes only; reading out every streamed token would be unusable. */}
+      <p role="status" className={styles.srOnly}>
+        {busy ? "正在生成回答" : last?.status === "done" ? "回答已完成" : ""}
+      </p>
+
+      <form
+        className={styles.composer}
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit(draft);
+        }}
+      >
+        <label htmlFor="question" className={styles.srOnly}>
+          你的问题
+        </label>
+        <textarea
+          id="question"
+          ref={inputRef}
+          className={styles.input}
+          rows={3}
+          maxLength={CHAT_LIMITS.maxUserChars}
+          placeholder="输入问题，Enter 发送，Shift + Enter 换行"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={onKeyDown}
+        />
+        {/* Keys force two DOM nodes. A reused one could turn into a submit button while "stop" is clicked. */}
+        {busy ? (
+          <button key="stop" type="button" className={styles.secondaryButton} onClick={stop}>
+            停止
+          </button>
+        ) : (
+          <button key="send" type="submit" className={styles.primaryButton} disabled={!draft.trim()}>
+            发送
+          </button>
+        )}
+        <p className={styles.disclaimer}>
+          尚未接入法条检索，回答未经核验，不构成法律意见。请勿输入身份证号、银行卡号等敏感信息。
+        </p>
+      </form>
+    </div>
+  );
+}

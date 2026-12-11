@@ -1,12 +1,16 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
+import { chatRoutes, type ChatRoutesOptions } from "./routes/chat";
 import { healthRoutes } from "./routes/health";
+import type { ChatService } from "./services/chat";
 import type { ReadinessProbes } from "./services/readiness";
 
 export interface AppDeps {
   probes: ReadinessProbes;
   corsOrigins: string[];
   version: string;
+  chat: ChatService;
+  chatOptions?: ChatRoutesOptions;
 }
 
 /**
@@ -19,6 +23,7 @@ export function createApp(deps: AppDeps): Hono {
   app.use("*", cors({ origin: deps.corsOrigins, credentials: false }));
 
   app.route("/", healthRoutes(deps.probes, deps.version));
+  app.route("/api/v1", chatRoutes(deps.chat, deps.chatOptions));
 
   app.notFound((c) => c.json({ error: { code: "not_found", message: "Route not found" } }, 404));
   app.onError((err, c) => {

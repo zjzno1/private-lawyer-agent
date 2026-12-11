@@ -32,11 +32,13 @@ export const EnvSchema = z.object({
 
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
 
+  // "deepseek" sends DeepSeek's thinking parameters; use "openai-compatible" for any other endpoint.
+  LLM_VENDOR: z.enum(["deepseek", "openai-compatible"]).default("deepseek"),
   LLM_BASE_URL: z.url().default("https://api.deepseek.com"),
   // Optional here: only components that actually call the LLM require it (see requireLlmApiKey).
   LLM_API_KEY: optionalString,
-  LLM_MODEL: z.string().min(1).default("deepseek-chat"),
-  LLM_FAST_MODEL: z.string().min(1).default("deepseek-chat"),
+  LLM_MODEL: z.string().min(1).default("deepseek-flash"),
+  LLM_FAST_MODEL: z.string().min(1).default("deepseek-flash"),
   LLM_TIMEOUT_MS: z.coerce.number().int().positive().default(60_000),
   LLM_MAX_RETRIES: z.coerce.number().int().min(0).max(5).default(2),
 
