@@ -115,7 +115,23 @@ There are no accounts. The browser creates a random token and sends it with ever
 
 The history given to the model (the last ten questions) comes from the database, not from the client. Stopping an answer or closing the page cancels the run and keeps the question.
 
-A conversation is deleted once it has had no new question for `CONVERSATION_RETENTION_DAYS` (90 by default). The texts are stored unencrypted, so restrict access to the database and its backups. There is no rate limit yet: add one before exposing the API to the internet.
+A conversation is deleted once it has had no new question for `CONVERSATION_RETENTION_DAYS` (90 by default). The texts are stored unencrypted, so restrict access to the database and its backups.
+
+## Rate limits
+
+Every question costs model tokens, and without accounts anybody can create a token. Questions are therefore limited by IP address, and all visitors together have a daily total that caps the bill:
+
+| Setting | Default | |
+|---|---|---|
+| `RATE_LIMIT_IP_PER_HOUR` | 20 | Questions per address per clock hour |
+| `RATE_LIMIT_IP_PER_DAY` | 100 | Questions per address per day |
+| `RATE_LIMIT_DAILY_TOTAL` | 1000 | Questions of all visitors per day |
+
+Days start at midnight China time. IPv6 addresses are counted per /64 network. Each visitor can have one answer running at a time, each address three. Rejected requests get status 429 with a `Retry-After` header and are not counted. Counters are kept in PostgreSQL, so they survive restarts and are shared by several API processes.
+
+Behind a proxy (Cloudflare, nginx) every request comes from the proxy's address. Set `CLIENT_IP_HEADER` to the header that carries the visitor's address, e.g. `cf-connecting-ip` or `x-real-ip`, and make sure the API cannot be reached without the proxy: otherwise anybody can send that header. For `x-forwarded-for` the last entry is used.
+
+Visitors behind the same address (an office, a university, some mobile networks) share its limits.
 
 ## Statute data
 

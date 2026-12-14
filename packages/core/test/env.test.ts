@@ -36,6 +36,18 @@ describe("parseEnv", () => {
     expect(parseEnv({ ...minimal, LLM_API_KEY: "  " }).LLM_API_KEY).toBeUndefined();
   });
 
+  it("reads the client address header as a lower-case name, and treats an empty one as unset", () => {
+    expect(parseEnv({ ...minimal, CLIENT_IP_HEADER: " CF-Connecting-IP " }).CLIENT_IP_HEADER).toBe("cf-connecting-ip");
+    expect(parseEnv({ ...minimal, CLIENT_IP_HEADER: "  " }).CLIENT_IP_HEADER).toBeUndefined();
+    expect(parseEnv(minimal).CLIENT_IP_HEADER).toBeUndefined();
+    expect(() => parseEnv({ ...minimal, CLIENT_IP_HEADER: "x forwarded for" })).toThrow(/CLIENT_IP_HEADER/);
+  });
+
+  it("rejects rate limits that would block every question", () => {
+    expect(parseEnv(minimal)).toMatchObject({ RATE_LIMIT_IP_PER_HOUR: 20, RATE_LIMIT_IP_PER_DAY: 100, RATE_LIMIT_DAILY_TOTAL: 1000 });
+    expect(() => parseEnv({ ...minimal, RATE_LIMIT_DAILY_TOTAL: "0" })).toThrow(/RATE_LIMIT_DAILY_TOTAL/);
+  });
+
   it("fails fast when DATABASE_URL is missing", () => {
     expect(() => parseEnv({})).toThrow(ConfigError);
     expect(() => parseEnv({})).toThrow(/DATABASE_URL/);

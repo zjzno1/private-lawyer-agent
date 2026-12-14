@@ -150,3 +150,14 @@ export const conversationTurns = pgTable(
   },
   (t) => [primaryKey({ columns: [t.conversationId, t.position] })],
 );
+
+/** Requests counted per key and fixed time window, e.g. one row per IP address and hour. */
+export const rateLimitCounters = pgTable(
+  "rate_limit_counters",
+  {
+    key: text().notNull(),
+    windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
+    count: integer().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.key, t.windowStart] }), index("rate_limit_counters_window").on(t.windowStart)],
+);

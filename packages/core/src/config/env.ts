@@ -55,6 +55,20 @@ export const EnvSchema = z.object({
 
   // Conversations hold personal facts, so they are deleted after this many days without a new question.
   CONVERSATION_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(90),
+
+  // Every question costs money, and without accounts the IP address is the only thing a visitor cannot
+  // change freely. The daily total caps the bill even if many addresses are used.
+  RATE_LIMIT_IP_PER_HOUR: z.coerce.number().int().positive().default(20),
+  RATE_LIMIT_IP_PER_DAY: z.coerce.number().int().positive().default(100),
+  RATE_LIMIT_DAILY_TOTAL: z.coerce.number().int().positive().default(1000),
+  // Header holding the visitor's address when a proxy is in front, e.g. cf-connecting-ip. Set it only if the
+  // API cannot be reached without the proxy: otherwise anybody can send the header and pick their own address.
+  CLIENT_IP_HEADER: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .pipe(z.union([z.literal("").transform(() => undefined), z.string().regex(/^[a-z0-9-]+$/, "must be a header name")]))
+    .optional(),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

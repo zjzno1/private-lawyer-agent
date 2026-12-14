@@ -7,6 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app";
 import { createChatService } from "../src/services/chat";
 import { createConversationService } from "../src/services/conversations";
+import type { RateLimiter } from "../src/services/rate-limit";
+
+const unlimited: RateLimiter = { admit: async () => ({ ok: true, release: () => {} }), removeOld: async () => 0 };
 
 const ID = "0b0e8f3a-53a4-4f0e-9c55-0d6f5f8f7a11";
 const AUTH = { Authorization: `Bearer ${"t".repeat(32)}` };
@@ -32,14 +35,21 @@ function memoryStore(turns: ConversationTurn[] = [], overrides: Partial<Conversa
   };
 }
 
-function appWith(agent: Agent | null, heartbeatMs?: number, store = memoryStore()) {
+function appWith(
+  agent: Agent | null,
+  heartbeatMs?: number,
+  store = memoryStore(),
+  rateLimiter = unlimited,
+  clientIpHeader?: string,
+) {
   return createApp({
     probes: { db: async () => true },
     corsOrigins: ["http://localhost:3010"],
     version: "0.0.0-test",
     chat: createChatService(agent, store),
     conversations: createConversationService(store, 90),
-    chatOptions: heartbeatMs === undefined ? {} : { heartbeatMs },
+    rateLimiter,
+    chatOptions: { clientIpHeader, ...(heartbeatMs === undefined ? {} : { heartbeatMs }) },
   });
 }
 
@@ -205,6 +215,62 @@ describe("POST /api/v1/chat", () => {
     const logged = vi.mocked(console.error).mock.calls.flat().map(String).join();
     expect(logged).toContain("42P01 relation missing");
     expect(logged).not.toContain("张三");
+  });
+
+  it("turns a question away with 429 before storing it or calling the model", async () => {
+    const run = vi.fn(scripted(ANSWER).run);
+    const turns: ConversationTurn[] = [];
+    const limiter: RateLimiter = {
+      admit: async () => ({ ok: false, retryAfterSeconds: 120, error: { code: "rate_limited", message: "请 2 分钟后再试。" } }),
+      removeOld: async () => 0,
+    };
+    const res = await post(appWith({ run }, undefined, memoryStore(turns), limiter), question());
+    expect(res.status).toBe(429);
+    expect(res.headers.get("retry-after")).toBe("120");
+    expect(await res.json()).toEqual({ error: { code: "rate_limited", message: "请 2 分钟后再试。" } });
+    expect(run).not.toHaveBeenCalled();
+    expect(turns).toEqual([]);
+  });
+
+  it("does not count a malformed request", async () => {
+    const admit = vi.fn(unlimited.admit);
+    await post(appWith(scripted(ANSWER), undefined, undefined, { ...unlimited, admit }), { content: "" });
+    expect(admit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["the connection address without a configured header", undefined, { "X-Forwarded-For": "9.9.9.9" }, "unknown"],
+    ["the last entry of the configured header", "x-forwarded-for", { "X-Forwarded-For": "9.9.9.9, 203.0.113.7" }, "203.0.113.7"],
+    ["the connection address if the header is missing", "cf-connecting-ip", {}, "unknown"],
+  ])("counts %s", async (_name, header, headers: Record<string, string>, expected) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const admit = vi.fn(unlimited.admit);
+    const app = appWith(scripted(ANSWER), undefined, undefined, { ...unlimited, admit }, header);
+    await (await post(app, question(), { ...AUTH, ...headers })).text();
+    expect(admit).toHaveBeenCalledWith(expected, expect.stringMatching(/^[0-9a-f]{64}$/));
+  });
+
+  it("frees the visitor's place when the answer ends, fails or is cancelled", async () => {
+    const release = vi.fn();
+    const limiter: RateLimiter = { admit: async () => ({ ok: true, release }), removeOld: async () => 0 };
+    await (await post(appWith(scripted(ANSWER), undefined, undefined, limiter), question())).text();
+    await (await post(appWith(scripted(new Error("boom")), undefined, undefined, limiter), question())).text();
+    expect(release).toHaveBeenCalledTimes(2);
+
+    const hanging: Agent = {
+      async *run(_turns, signal) {
+        yield STEP;
+        await new Promise((_resolve, reject) => {
+          if (signal?.aborted) reject(new Error("aborted"));
+          signal?.addEventListener("abort", () => reject(new Error("aborted")));
+        });
+      },
+    };
+    const res = await post(appWith(hanging, undefined, undefined, limiter), question());
+    const reader = res.body!.getReader();
+    await reader.read();
+    await reader.cancel();
+    await vi.waitFor(() => expect(release).toHaveBeenCalledTimes(3));
   });
 
   it("rejects an oversized body with 413", async () => {

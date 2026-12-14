@@ -28,6 +28,7 @@ export type ChatBody = z.infer<typeof ChatBodySchema>;
 export const ApiErrorCodeSchema = z.enum([
   "invalid_request",
   "unauthorized",
+  "rate_limited",
   "not_found",
   "internal_error",
   "llm_not_configured",

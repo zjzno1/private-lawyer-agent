@@ -1,11 +1,12 @@
 import type { Agent } from "@pla/core/agent";
-import { createConversationStore } from "@pla/db";
+import { createConversationStore, createRateLimitStore } from "@pla/db";
 import { ChatEventSchema, ConversationListSchema, ConversationSchema } from "@pla/shared";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestDatabase, hasDatabase, type TestDatabase } from "../../../packages/db/test/test-database";
 import { createApp } from "../src/app";
 import { createChatService } from "../src/services/chat";
 import { createConversationService } from "../src/services/conversations";
+import { createRateLimiter } from "../src/services/rate-limit";
 
 const ALICE = "a".repeat(40);
 const BOB = "b".repeat(40);
@@ -42,6 +43,7 @@ describe.skipIf(!hasDatabase)("conversations over HTTP", () => {
       version: "0.0.0-test",
       chat: createChatService(agent, store),
       conversations: createConversationService(store, 90),
+      rateLimiter: createRateLimiter(createRateLimitStore(test.db), { ipPerHour: 100, ipPerDay: 100, dailyTotal: 100 }),
     });
   });
   afterAll(() => test.drop());
@@ -98,6 +100,34 @@ describe.skipIf(!hasDatabase)("conversations over HTTP", () => {
     expect((await call(BOB, `/conversations/${id}`, { method: "DELETE" })).status).toBe(404);
     const { rows } = await test.pool.query("SELECT 1 FROM conversation_turns WHERE question = '要删除的内容'");
     expect(rows).toEqual([]);
+  });
+
+  it("stops a burst of questions with the limits stored in the database", async () => {
+    // A clock of its own keeps these counters apart from the other tests in this file.
+    const hour = new Date("2030-01-01T00:00:00Z");
+    const limited = createApp({
+      probes: { db: async () => true },
+      corsOrigins: [],
+      version: "0.0.0-test",
+      chat: createChatService(agent, createConversationStore(test.db)),
+      conversations: createConversationService(createConversationStore(test.db), 90),
+      rateLimiter: createRateLimiter(createRateLimitStore(test.db), { ipPerHour: 2, ipPerDay: 100, dailyTotal: 100 }, () =>
+        hour.getTime(),
+      ),
+    });
+    const statuses = [];
+    for (let i = 0; i < 3; i++) {
+      const res = await limited.request("/api/v1/chat", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${BOB}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ content: `连发${i}` }),
+      });
+      await res.text();
+      statuses.push(res.status);
+    }
+    expect(statuses).toEqual([200, 200, 429]);
+    const { rows } = await test.pool.query("SELECT key, count FROM rate_limit_counters WHERE window_start = $1", [hour]);
+    expect(rows).toEqual([{ key: "address:unknown:hour", count: 2 }]);
   });
 
   it("answers 404 for a malformed id and 401 without a token", async () => {

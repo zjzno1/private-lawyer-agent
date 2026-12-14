@@ -4,17 +4,30 @@ import { loadEnv } from "@pla/core/config";
 import { todayInChina } from "@pla/core/law";
 import { createLLMProvider } from "@pla/core/llm";
 import { createEmbedderFromEnv, createRetriever } from "@pla/core/retrieval";
-import { createArticleStore, createConversationStore, createDatabase, createPool, pingDatabase } from "@pla/db";
+import {
+  createArticleStore,
+  createConversationStore,
+  createDatabase,
+  createPool,
+  createRateLimitStore,
+  pingDatabase,
+} from "@pla/db";
 import pkg from "../package.json" with { type: "json" };
 import { createApp } from "./app";
 import { createChatService } from "./services/chat";
 import { createConversationService } from "./services/conversations";
 import { describeError } from "./services/log";
+import { createRateLimiter } from "./services/rate-limit";
 
 const env = loadEnv();
 const pool = createPool({ connectionString: env.DATABASE_URL });
 const db = createDatabase(pool);
 const conversations = createConversationStore(db);
+const rateLimiter = createRateLimiter(createRateLimitStore(db), {
+  ipPerHour: env.RATE_LIMIT_IP_PER_HOUR,
+  ipPerDay: env.RATE_LIMIT_IP_PER_DAY,
+  dailyTotal: env.RATE_LIMIT_DAILY_TOTAL,
+});
 
 // The API still starts without a key, so health checks and other routes keep working.
 const agent = env.LLM_API_KEY
@@ -39,22 +52,25 @@ const app = createApp({
   version: pkg.version,
   chat: createChatService(agent, conversations),
   conversations: createConversationService(conversations, env.CONVERSATION_RETENTION_DAYS),
+  rateLimiter,
+  chatOptions: { clientIpHeader: env.CLIENT_IP_HEADER },
 });
 
 const server = serve({ fetch: app.fetch, port: env.API_PORT }, (info) => {
   console.log(`[api] listening on http://localhost:${info.port}`);
 });
 
-async function removeExpired(): Promise<void> {
+async function cleanUp(): Promise<void> {
   try {
     const removed = await conversations.removeExpired(env.CONVERSATION_RETENTION_DAYS);
     if (removed > 0) console.log(`[api] deleted ${removed} expired conversations`);
+    await rateLimiter.removeOld();
   } catch (err) {
-    console.error("[api] could not delete expired conversations:", describeError(err));
+    console.error("[api] clean-up failed:", describeError(err));
   }
 }
-void removeExpired();
-setInterval(() => void removeExpired(), 24 * 60 * 60 * 1000).unref();
+void cleanUp();
+setInterval(() => void cleanUp(), 24 * 60 * 60 * 1000).unref();
 
 let shuttingDown = false;
 async function shutdown(signal: string): Promise<void> {

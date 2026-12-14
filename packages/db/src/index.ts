@@ -14,3 +14,4 @@ export {
   type VersionLookup,
 } from "./laws";
 export { createPool, pingDatabase, type PoolOptions } from "./pool";
+export { createRateLimitStore, type Bucket, type RateLimitStore } from "./rate-limits";

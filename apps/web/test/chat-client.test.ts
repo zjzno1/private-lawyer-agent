@@ -121,6 +121,8 @@ describe("streamChat", () => {
     const body = JSON.stringify({ error: { code: "invalid_request", message: "bad" } });
     await expect(run(new Response(body, { status: 400 }))).rejects.toThrow("bad");
     await expect(run(new Response("<html>", { status: 502 }))).rejects.toThrow("502");
+    const limited = JSON.stringify({ error: { code: "rate_limited", message: "提问太频繁，请 15 分钟后再试。" } });
+    await expect(run(new Response(limited, { status: 429 }))).rejects.toThrow("15 分钟");
   });
 });
 

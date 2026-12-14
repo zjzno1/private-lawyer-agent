@@ -5,6 +5,7 @@ import { conversationRoutes } from "./routes/conversations";
 import { healthRoutes } from "./routes/health";
 import type { ChatService } from "./services/chat";
 import type { ConversationService } from "./services/conversations";
+import type { RateLimiter } from "./services/rate-limit";
 import { describeError } from "./services/log";
 import type { ReadinessProbes } from "./services/readiness";
 
@@ -14,6 +15,7 @@ export interface AppDeps {
   version: string;
   chat: ChatService;
   conversations: ConversationService;
+  rateLimiter: RateLimiter;
   chatOptions?: ChatRoutesOptions;
 }
 
@@ -27,7 +29,7 @@ export function createApp(deps: AppDeps): Hono {
   app.use("*", cors({ origin: deps.corsOrigins, credentials: false }));
 
   app.route("/", healthRoutes(deps.probes, deps.version));
-  app.route("/api/v1", chatRoutes(deps.chat, deps.chatOptions));
+  app.route("/api/v1", chatRoutes(deps.chat, deps.rateLimiter, deps.chatOptions));
   app.route("/api/v1/conversations", conversationRoutes(deps.conversations));
 
   app.notFound((c) => c.json({ error: { code: "not_found", message: "Route not found" } }, 404));
