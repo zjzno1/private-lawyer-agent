@@ -10,6 +10,7 @@ import {
   createDatabase,
   createPool,
   createRateLimitStore,
+  createRunStore,
   pingDatabase,
 } from "@pla/db";
 import pkg from "../package.json" with { type: "json" };
@@ -23,6 +24,9 @@ const env = loadEnv();
 const pool = createPool({ connectionString: env.DATABASE_URL });
 const db = createDatabase(pool);
 const conversations = createConversationStore(db);
+const runs = createRunStore(db);
+/** Runs hold no conversation content, so they are kept longer than conversations, for trends. */
+const RUN_RETENTION_DAYS = 180;
 const rateLimiter = createRateLimiter(createRateLimitStore(db), {
   ipPerHour: env.RATE_LIMIT_IP_PER_HOUR,
   ipPerDay: env.RATE_LIMIT_IP_PER_DAY,
@@ -50,7 +54,7 @@ const app = createApp({
   probes: { db: () => pingDatabase(pool) },
   corsOrigins: env.CORS_ORIGINS,
   version: pkg.version,
-  chat: createChatService(agent, conversations),
+  chat: createChatService(agent, conversations, runs),
   conversations: createConversationService(conversations, env.CONVERSATION_RETENTION_DAYS),
   rateLimiter,
   chatOptions: { clientIpHeader: env.CLIENT_IP_HEADER },
@@ -65,6 +69,8 @@ async function cleanUp(): Promise<void> {
     const removed = await conversations.removeExpired(env.CONVERSATION_RETENTION_DAYS);
     if (removed > 0) console.log(`[api] deleted ${removed} expired conversations`);
     await rateLimiter.removeOld();
+    const oldRuns = await runs.removeOld(new Date(Date.now() - RUN_RETENTION_DAYS * 24 * 60 * 60 * 1000));
+    if (oldRuns > 0) console.log(`[api] deleted ${oldRuns} old run records`);
   } catch (err) {
     console.error("[api] clean-up failed:", describeError(err));
   }

@@ -2,3 +2,4 @@ export * from "./answer";
 export * from "./health";
 export * from "./chat";
 export * from "./conversation";
+export * from "./trace";

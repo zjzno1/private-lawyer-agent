@@ -17,6 +17,7 @@ describe.skipIf(!hasDatabase)("conversations over HTTP", () => {
   let app: ReturnType<typeof createApp>;
   const seen: string[][] = [];
   const agent: Agent = {
+    version: "test",
     async *run(turns) {
       seen.push(turns.map((t) => t.content));
       const usage = {

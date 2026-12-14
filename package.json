@@ -26,6 +26,7 @@
     "eval:retrieval": "pnpm --silent --filter @pla/evaluation run retrieval",
     "eval:exam": "pnpm --silent --filter @pla/evaluation run exam",
     "eval:security": "pnpm --silent --filter @pla/evaluation run security",
+    "report:runs": "pnpm --silent --filter @pla/evaluation run runs",
     "check": "pnpm lint && pnpm typecheck && pnpm test"
   },
   "devDependencies": {

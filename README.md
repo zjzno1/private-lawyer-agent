@@ -139,6 +139,16 @@ The model has no tools with side effects, never decides whose data it sees, and 
 
 `pnpm eval:security` puts 20 attacks and harmless look-alikes from `data/evaluation/security.jsonl` to the agent and checks every answer (uses paid tokens).
 
+## Run records
+
+Every agent run, including failed and cancelled ones, leaves one row in `agent_runs`: how it ended, the latency, and for each step (understand, search, analyze, verify) its duration and every model call with tokens, cached tokens, estimated cost, retries and whether the output was cut off. Questions, answers and search words are never part of it, so rows are kept for 180 days, longer than conversations. Each row also carries a version hash of the prompts, output schemas and limits, so that runs before and after a change can be compared.
+
+```bash
+pnpm report:runs --days 7
+```
+
+prints latency percentiles and average cost per kind of answer, the share of time and cost per step, retries, cut-off output, errors and one line per version. `--json` gives the same numbers for other tools. Costs are estimates from the price table in `packages/core/src/llm/pricing.ts`; a cancelled call has no cost recorded, although the vendor may bill the tokens generated before it stopped.
+
 ## Statute data
 
 | Text | In force | Articles |
@@ -218,6 +228,7 @@ The questions are not part of this repository. The file holds one JSON object pe
 | `pnpm eval:retrieval` | Measure retrieval quality; `--split dev`, `--rewrite` |
 | `pnpm eval:exam --file <questions.jsonl>` | Compare the agent with the model alone (uses paid tokens); `--split test`, `--runs`, `--only`, `--out` |
 | `pnpm eval:security` | Run the prompt-injection cases (uses paid tokens); `--only <id,id>`, `--out` |
+| `pnpm report:runs` | Latency, cost and errors of recent answers; `--days`, `--json` |
 | `pnpm data:build` | Rebuild `data/laws/` from downloaded pages |
 
 ## License

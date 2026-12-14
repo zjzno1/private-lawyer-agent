@@ -25,6 +25,7 @@ const usage: Usage = {
   attempts: 1,
 };
 const agentAnswering = (answer: Answer | Error): Agent => ({
+  version: "test",
   async *run() {
     if (answer instanceof Error) throw answer;
     yield { type: "answer", answer, usage, evidenceIds: [] } satisfies AgentEvent;

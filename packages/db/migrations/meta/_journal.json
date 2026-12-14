@@ -36,6 +36,13 @@
       "when": 1797220037976,
       "tag": "0004_rate-limits",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797236539217,
+      "tag": "0005_agent-runs",
+      "breakpoints": true
     }
   ]
 }

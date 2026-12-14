@@ -1,6 +1,6 @@
 import { AnswerSchema, type Answer, type ChatTurn, type ResearchAnswer, type Step } from "@pla/shared";
 import { describe, expect, it, vi } from "vitest";
-import { AgentTimeoutError, createAgent, type AgentOptions } from "../src/agent/index";
+import { AgentTimeoutError, createAgent, RunTrace, type AgentOptions } from "../src/agent/index";
 import { FakeProvider, LLMError, type FakeReply } from "../src/llm/index";
 import type { Evidence, Retriever, SearchRequest } from "../src/retrieval/index";
 
@@ -219,5 +219,75 @@ describe("agent", () => {
     const failure = await run([plan()], { retriever: hanging as never, signal: controller.signal }).catch((e: unknown) => e);
     expect(failure).toBeInstanceOf(Error);
     expect(failure).not.toBeInstanceOf(AgentTimeoutError);
+  });
+});
+
+describe("agent trace", () => {
+  const options = { retriever: fakeRetriever(), maxRevisions: 2, maxSteps: 24, maxRunMs: 5_000, today: () => "2026-12-11" };
+
+  async function traced(replies: (string | Error)[], turns: ChatTurn[] = [{ role: "user", content: "定金最多多少？我的电话 13800138000" }]) {
+    const trace = new RunTrace();
+    const agent = createAgent({ llm: new FakeProvider(replies), ...options });
+    let failure: unknown;
+    try {
+      for await (const _ of agent.run(turns, undefined, trace));
+    } catch (err) {
+      failure = err;
+    }
+    return { trace, failure };
+  }
+
+  it("records each node with its model calls and counts", async () => {
+    const { trace } = await traced([plan(), draft()]);
+    expect(trace.spans.map((s) => [s.name, s.calls.length, s.error])).toEqual([
+      ["understand", 1, null],
+      ["search", 0, null],
+      ["analyze", 1, null],
+      ["verify", 0, null],
+    ]);
+    expect(trace.spans[0]!.calls[0]).toMatchObject({ tier: "fast", thinking: "off", model: "fake", error: null });
+    expect(trace.spans[2]!.calls[0]).toMatchObject({ tier: "main", thinking: "low" });
+    expect(trace.spans.map((s) => s.detail)).toEqual([
+      { route: "research" },
+      { queries: 2, dates: 1, found: 1, added: 1, degraded: false },
+      { articles: 1, revision: false, action: "answer" },
+      { issues: 0 },
+    ]);
+  });
+
+  it("records a revision as a second analysis", async () => {
+    const { trace } = await traced([plan(), draft(WRONG), draft()]);
+    expect(trace.spans.map((s) => s.name)).toEqual(["understand", "search", "analyze", "verify", "analyze", "verify"]);
+    expect(trace.spans[3]!.detail).toEqual({ issues: 1 });
+    expect(trace.spans[4]!.detail).toMatchObject({ revision: true });
+  });
+
+  it("keeps the spans of a failed run, ending with the failed node", async () => {
+    const { trace, failure } = await traced([plan(), new LLMError("insufficient_balance", "余额不足")]);
+    expect(failure).toBeInstanceOf(LLMError);
+    expect(trace.spans.map((s) => [s.name, s.error])).toEqual([
+      ["understand", null],
+      ["search", null],
+      ["analyze", "insufficient_balance"],
+    ]);
+    expect(trace.spans[2]!.calls).toMatchObject([{ error: "insufficient_balance", costUsd: null }]);
+  });
+
+  it("never puts the conversation or the search words into the trace", async () => {
+    const { trace } = await traced([plan({ queries: ["13800138000 定金"] }), draft()]);
+    expect(JSON.stringify(trace.spans)).not.toMatch(/13800138000|定金/);
+  });
+
+  it("runs the same without a trace", async () => {
+    const { research } = await run([plan(), draft()]);
+    expect(research.conclusion).toBe("最多百分之二十。");
+  });
+
+  it("has a version that changes with the limits but not between instances", () => {
+    const llm = new FakeProvider([]);
+    const a = createAgent({ llm, ...options });
+    expect(a.version).toMatch(/^[0-9a-f]{12}$/);
+    expect(createAgent({ llm, ...options }).version).toBe(a.version);
+    expect(createAgent({ llm, ...options, maxRevisions: 1 }).version).not.toBe(a.version);
   });
 });

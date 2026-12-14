@@ -1,8 +1,17 @@
-import { AgentTimeoutError, type Agent } from "@pla/core/agent";
+import { AgentTimeoutError, errorCode, RunTrace, type Agent } from "@pla/core/agent";
 import { LLMError, type LLMErrorCode } from "@pla/core/llm";
 import { IndexNotReadyError } from "@pla/core/retrieval";
-import type { ConversationStore, OpenTurn } from "@pla/db";
-import { answerToText, type ApiError, type ChatBody, type ChatEvent, type ChatTurn, type Step } from "@pla/shared";
+import type { ConversationStore, OpenTurn, RunStore } from "@pla/db";
+import {
+  answerToText,
+  traceTotals,
+  type ApiError,
+  type ChatBody,
+  type ChatEvent,
+  type ChatTurn,
+  type RunOutcome,
+  type Step,
+} from "@pla/shared";
 import { describeError } from "./log";
 
 /** Questions, with their answers, that the model sees. Older ones are dropped to keep prompts short. */
@@ -19,8 +28,11 @@ export interface ChatService {
   stream(owner: string, body: ChatBody, signal: AbortSignal): AsyncIterable<ChatEvent>;
 }
 
+/** Where finished runs go. Recording never delays or breaks an answer. */
+export type RunLog = Pick<RunStore, "record">;
+
 /** `agent` is null when no LLM key is configured. */
-export function createChatService(agent: Agent | null, store: ConversationStore): ChatService {
+export function createChatService(agent: Agent | null, store: ConversationStore, runs?: RunLog): ChatService {
   return {
     async *stream(owner, body, signal) {
       let turn: OpenTurn | undefined;
@@ -54,17 +66,21 @@ export function createChatService(agent: Agent | null, store: ConversationStore)
         return;
       }
 
-      const startedAt = Date.now();
+      const trace = new RunTrace();
       const steps: Step[] = [];
+      // Stays "aborted" if the client leaves before the answer: this generator is then closed from outside.
+      let outcome: RunOutcome = "aborted";
+      let failure: string | null = null;
       try {
-        for await (const event of agent.run(toHistory(turn.turns), signal)) {
+        for await (const event of agent.run(toHistory(turn.turns), signal, trace)) {
           if (event.type === "step") {
             steps.push(event.step);
             yield event;
             continue;
           }
           const { answer, usage } = event;
-          const latencyMs = Date.now() - startedAt;
+          outcome = answer.kind;
+          const latencyMs = trace.elapsedMs();
           // Metadata only: questions and answers may contain personal information.
           console.log("[chat] done", JSON.stringify({ kind: answer.kind, steps: names(steps), ...usage, latencyMs }));
           // Stored first, so that an answer the user has seen is also there after a reload.
@@ -85,11 +101,33 @@ export function createChatService(agent: Agent | null, store: ConversationStore)
       } catch (err) {
         // The client is gone, so nobody would read an error event.
         if (signal.aborted) return;
+        outcome = "error";
+        failure = failureCode(err);
         logError(err, steps);
         yield { type: "error", error: toApiError(err) };
+      } finally {
+        // Not awaited: the client should not wait for bookkeeping, and a failure here must not reach it.
+        void runs
+          ?.record({
+            conversationId: turn.conversationId,
+            agentVersion: agent.version,
+            outcome,
+            errorCode: failure,
+            latencyMs: trace.elapsedMs(),
+            ...traceTotals(trace.spans),
+            spans: trace.spans,
+          })
+          .catch((err: unknown) => console.error("[chat] run not recorded:", describeError(err)));
       }
     },
   };
+}
+
+/** Matches the codes of the error event where there is one, e.g. "insufficient_balance" stays specific. */
+function failureCode(err: unknown): string {
+  if (err instanceof AgentTimeoutError) return "agent_timeout";
+  if (err instanceof IndexNotReadyError) return "index_not_ready";
+  return err instanceof LLMError ? err.code : errorCode(err);
 }
 
 /**

@@ -39,7 +39,7 @@ Prompt injection cannot be prevented reliably, so the design assumes that the mo
 | Reading or deleting somebody else's conversation | Ownership in every query; other owners get "not found" | `apps/api/test/conversations.test.ts` |
 | Forged conversation history | History is read from the database | `apps/api/test/chat.test.ts` |
 | Running up the LLM bill | Rate limits per address, a daily total, one running answer per visitor, at most 12,000 characters of history, step and time limits per answer | `apps/api/test/rate-limit.test.ts` |
-| Personal data in logs | Logs hold step names, token counts and error codes, never questions, answers or database parameters | `apps/api/test/chat.test.ts` |
+| Personal data in logs and run records | Logs and `agent_runs` hold step names, counts, timings, token numbers and error codes, never questions, answers, search words or error messages | `apps/api/test/chat.test.ts`, `packages/core/test/agent.test.ts` |
 
 ## Known limits
 

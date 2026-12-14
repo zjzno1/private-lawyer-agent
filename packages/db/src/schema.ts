@@ -1,9 +1,10 @@
-import type { Answer, Step } from "@pla/shared";
+import type { Answer, NodeSpan, RunOutcome, Step } from "@pla/shared";
 import { sql } from "drizzle-orm";
 import {
   check,
   customType,
   date,
+  doublePrecision,
   foreignKey,
   index,
   integer,
@@ -160,4 +161,32 @@ export const rateLimitCounters = pgTable(
     count: integer().notNull(),
   },
   (t) => [primaryKey({ columns: [t.key, t.windowStart] }), index("rate_limit_counters_window").on(t.windowStart)],
+);
+
+/**
+ * One agent run per row: what it cost, how long it took and how it ended. No questions, answers or search
+ * queries, so rows may outlive the conversation they belong to.
+ */
+export const agentRuns = pgTable(
+  "agent_runs",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Lets a run be looked up next to its conversation while that still exists. */
+    conversationId: uuid("conversation_id").references(() => conversations.id, { onDelete: "set null" }),
+    agentVersion: text("agent_version").notNull(),
+    outcome: text().$type<RunOutcome>().notNull(),
+    errorCode: text("error_code"),
+    latencyMs: integer("latency_ms").notNull(),
+    llmCalls: integer("llm_calls").notNull(),
+    attempts: integer().notNull(),
+    inputTokens: integer("input_tokens").notNull(),
+    cachedInputTokens: integer("cached_input_tokens").notNull(),
+    outputTokens: integer("output_tokens").notNull(),
+    reasoningTokens: integer("reasoning_tokens").notNull(),
+    /** Estimate from the local price table; null when a model has no price. */
+    costUsd: doublePrecision("cost_usd"),
+    spans: jsonb().$type<NodeSpan[]>().notNull(),
+  },
+  (t) => [index("agent_runs_created").on(t.createdAt)],
 );

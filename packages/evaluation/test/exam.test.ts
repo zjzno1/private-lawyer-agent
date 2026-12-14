@@ -41,6 +41,7 @@ const retriever: Retriever = {
 };
 const usage = { estimatedCostUsd: 0.001 } as Usage;
 const agentSaying = (event: Omit<Extract<AgentEvent, { type: "answer" }>, "type" | "usage">) => (): Agent => ({
+  version: "test",
   async *run() {
     yield { type: "step", step: { name: "understand" } };
     yield { type: "answer", usage, ...event };

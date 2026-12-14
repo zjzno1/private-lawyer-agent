@@ -1,11 +1,11 @@
 import { AgentTimeoutError, type Agent, type AgentEvent } from "@pla/core/agent";
-import { LLMError, type Usage } from "@pla/core/llm";
+import { FakeProvider, LLMError, type Usage } from "@pla/core/llm";
 import { IndexNotReadyError } from "@pla/core/retrieval";
-import type { ConversationStore } from "@pla/db";
+import type { ConversationStore, RunRecord } from "@pla/db";
 import { ChatEventSchema, type ChatEvent, type ConversationTurn } from "@pla/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app";
-import { createChatService } from "../src/services/chat";
+import { createChatService, type RunLog } from "../src/services/chat";
 import { createConversationService } from "../src/services/conversations";
 import type { RateLimiter } from "../src/services/rate-limit";
 
@@ -41,12 +41,13 @@ function appWith(
   store = memoryStore(),
   rateLimiter = unlimited,
   clientIpHeader?: string,
+  runs?: RunLog,
 ) {
   return createApp({
     probes: { db: async () => true },
     corsOrigins: ["http://localhost:3010"],
     version: "0.0.0-test",
-    chat: createChatService(agent, store),
+    chat: createChatService(agent, store, runs),
     conversations: createConversationService(store, 90),
     rateLimiter,
     chatOptions: { clientIpHeader, ...(heartbeatMs === undefined ? {} : { heartbeatMs }) },
@@ -68,6 +69,7 @@ const ANSWER: AgentEvent = { type: "answer", answer: { kind: "notice", text: "�
 
 /** Yields the given events in order; an Error is thrown instead. */
 const scripted = (...events: (AgentEvent | Error)[]): Agent => ({
+  version: "test",
   async *run() {
     for (const event of events) {
       if (event instanceof Error) throw event;
@@ -103,7 +105,7 @@ afterEach(() => {
 describe("POST /api/v1/chat", () => {
   it("streams the steps, the answer and the usage", async () => {
     const run = vi.fn(scripted(STEP, ANSWER).run);
-    const res = await post(appWith({ run }), question());
+    const res = await post(appWith({ version: "test", run }), question());
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/event-stream");
     expect(res.headers.get("x-accel-buffering")).toBe("no");
@@ -131,7 +133,7 @@ describe("POST /api/v1/chat", () => {
   ])("rejects %s with 400 and does not call the model", async (_name, body) => {
     const run = vi.fn(scripted().run);
     const turns: ConversationTurn[] = [];
-    const res = await post(appWith({ run }, undefined, memoryStore(turns)), body);
+    const res = await post(appWith({ version: "test", run }, undefined, memoryStore(turns)), body);
     expect(res.status).toBe(400);
     expect(await res.json()).toMatchObject({ error: { code: "invalid_request" } });
     expect(run).not.toHaveBeenCalled();
@@ -150,7 +152,7 @@ describe("POST /api/v1/chat", () => {
   it("stores the answer with its steps and replays the stored conversation to the model", async () => {
     const turns: ConversationTurn[] = [{ question: "问一", answer: { kind: "clarification", questions: ["何时签的？"] }, steps: [] }];
     const run = vi.fn(scripted(STEP, ANSWER).run);
-    await (await post(appWith({ run }, undefined, memoryStore(turns)), { ...question("去年"), conversationId: ID })).text();
+    await (await post(appWith({ version: "test", run }, undefined, memoryStore(turns)), { ...question("去年"), conversationId: ID })).text();
     expect(run.mock.calls[0]?.[0]).toEqual([
       { role: "user", content: "问一" },
       { role: "assistant", content: "1. 何时签的？", kind: "clarification" },
@@ -164,7 +166,7 @@ describe("POST /api/v1/chat", () => {
     const turns: ConversationTurn[] = [];
     const run = vi.fn(scripted(ANSWER).run);
     const content = `\u200b违约金\u202e太高\ufeff${hidden}怎么办\u{e0101}？`;
-    await (await post(appWith({ run }, undefined, memoryStore(turns)), question(content))).text();
+    await (await post(appWith({ version: "test", run }, undefined, memoryStore(turns)), question(content))).text();
     expect(turns[0]?.question).toBe("违约金太高怎么办？");
     expect(run.mock.calls[0]?.[0]).toEqual([{ role: "user", content: "违约金太高怎么办？" }]);
   });
@@ -179,18 +181,18 @@ describe("POST /api/v1/chat", () => {
     const long = (i: number) => `${i}${"长".repeat(4_999)}`;
     const turns = Array.from({ length: 4 }, (_, i): ConversationTurn => ({ question: long(i), answer: null, steps: [] }));
     const run = vi.fn(scripted(ANSWER).run);
-    await (await post(appWith({ run }, undefined, memoryStore(turns)), { ...question("x".repeat(8_000)), conversationId: ID })).text();
+    await (await post(appWith({ version: "test", run }, undefined, memoryStore(turns)), { ...question("x".repeat(8_000)), conversationId: ID })).text();
     // 8,000 for the new question leaves room for none of the earlier 5,000-character ones? It leaves 4,000.
     expect(run.mock.calls[0]![0].map((t) => t.content.slice(0, 1))).toEqual(["x"]);
 
-    await (await post(appWith({ run }, undefined, memoryStore(turns.slice(0, 3))), { ...question("短"), conversationId: ID })).text();
+    await (await post(appWith({ version: "test", run }, undefined, memoryStore(turns.slice(0, 3))), { ...question("短"), conversationId: ID })).text();
     expect(run.mock.calls[1]![0].map((t) => t.content.slice(0, 1))).toEqual(["1", "2", "短"]);
   });
 
   it("gives the model the latest ten questions only", async () => {
     const turns = Array.from({ length: 15 }, (_, i): ConversationTurn => ({ question: `q${i}`, answer: null, steps: [] }));
     const run = vi.fn(scripted(ANSWER).run);
-    await (await post(appWith({ run }, undefined, memoryStore(turns)), { ...question("last"), conversationId: ID })).text();
+    await (await post(appWith({ version: "test", run }, undefined, memoryStore(turns)), { ...question("last"), conversationId: ID })).text();
     expect(run.mock.calls[0]![0].map((t) => t.content)).toEqual([...Array.from({ length: 9 }, (_, i) => `q${i + 6}`), "last"]);
   });
 
@@ -208,14 +210,14 @@ describe("POST /api/v1/chat", () => {
   it("returns an answer that is already stored instead of paying for a new one", async () => {
     const run = vi.fn(scripted(ANSWER).run);
     const turns: ConversationTurn[] = [{ question: "问", answer: { kind: "notice", text: "旧" }, steps: [{ name: "understand" }] }];
-    const raw = await (await post(appWith({ run }, undefined, memoryStore(turns)), { conversationId: ID, retry: true })).text();
+    const raw = await (await post(appWith({ version: "test", run }, undefined, memoryStore(turns)), { conversationId: ID, retry: true })).text();
     expect(parseEvents(raw).map((e) => e.type)).toEqual(["start", "step", "answer", "done"]);
     expect(run).not.toHaveBeenCalled();
   });
 
   it("reports an unknown conversation without calling the model", async () => {
     const run = vi.fn(scripted(ANSWER).run);
-    const app = appWith({ run }, undefined, memoryStore([], { ask: async () => undefined }));
+    const app = appWith({ version: "test", run }, undefined, memoryStore([], { ask: async () => undefined }));
     const events = parseEvents(await (await post(app, { ...question(), conversationId: ID })).text());
     expect(events).toMatchObject([{ type: "error", error: { code: "not_found" } }]);
     expect(run).not.toHaveBeenCalled();
@@ -252,7 +254,7 @@ describe("POST /api/v1/chat", () => {
       admit: async () => ({ ok: false, retryAfterSeconds: 120, error: { code: "rate_limited", message: "请 2 分钟后再试。" } }),
       removeOld: async () => 0,
     };
-    const res = await post(appWith({ run }, undefined, memoryStore(turns), limiter), question());
+    const res = await post(appWith({ version: "test", run }, undefined, memoryStore(turns), limiter), question());
     expect(res.status).toBe(429);
     expect(res.headers.get("retry-after")).toBe("120");
     expect(await res.json()).toEqual({ error: { code: "rate_limited", message: "请 2 分钟后再试。" } });
@@ -286,6 +288,7 @@ describe("POST /api/v1/chat", () => {
     expect(release).toHaveBeenCalledTimes(2);
 
     const hanging: Agent = {
+      version: "test",
       async *run(_turns, signal) {
         yield STEP;
         await new Promise((_resolve, reject) => {
@@ -340,6 +343,7 @@ describe("POST /api/v1/chat", () => {
 
   it("sends heartbeats while the agent is silent", async () => {
     const slow: Agent = {
+      version: "test",
       async *run() {
         await new Promise((r) => setTimeout(r, 80));
         yield ANSWER;
@@ -351,6 +355,7 @@ describe("POST /api/v1/chat", () => {
   it("cancels the run when the client disconnects", async () => {
     let upstream: AbortSignal | undefined;
     const hanging: Agent = {
+      version: "test",
       async *run(_turns, signal) {
         upstream = signal;
         yield STEP;
@@ -363,5 +368,100 @@ describe("POST /api/v1/chat", () => {
     await reader.cancel();
     await vi.waitFor(() => expect(upstream?.aborted).toBe(true));
     expect(console.error).not.toHaveBeenCalled();
+  });
+});
+
+describe("run records", () => {
+  const recorder = (fail = false) => {
+    const runs: RunRecord[] = [];
+    const record = vi.fn(async (run: RunRecord) => {
+      if (fail) throw new Error("database down");
+      runs.push(run);
+    });
+    return { runs, log: { record } satisfies RunLog };
+  };
+  const appRecording = (agent: Agent, log: RunLog, store = memoryStore()) => appWith(agent, undefined, store, unlimited, undefined, log);
+
+  /** Makes one model call inside a span, like the real agent, then answers. */
+  const tracing = (...rest: (AgentEvent | Error)[]): Agent => ({
+    version: "v-test",
+    async *run(_turns, _signal, trace) {
+      const span = trace!.begin("understand");
+      await span.llm(new FakeProvider(["{}"])).chat({ messages: [], tier: "fast" });
+      span.end();
+      yield STEP;
+      for (const event of rest) {
+        if (event instanceof Error) throw event;
+        yield event;
+      }
+    },
+  });
+
+  it("records a finished run with its version, conversation, totals and spans", async () => {
+    const { runs, log } = recorder();
+    await (await post(appRecording(tracing(ANSWER), log), question())).text();
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).toMatchObject({
+      conversationId: ID,
+      agentVersion: "v-test",
+      outcome: "notice",
+      errorCode: null,
+      llmCalls: 1,
+      attempts: 1,
+      inputTokens: 10,
+      outputTokens: 2,
+      costUsd: 0,
+      spans: [{ name: "understand", calls: [{ tier: "fast", model: "fake" }] }],
+    });
+    expect(runs[0]!.latencyMs).toBeGreaterThanOrEqual(0);
+  });
+
+  it("records a failed run with a specific error code", async () => {
+    const { runs, log } = recorder();
+    await (await post(appRecording(tracing(new LLMError("insufficient_balance", "余额不足")), log), question())).text();
+    await (await post(appRecording(tracing(new AgentTimeoutError("slow")), log), question())).text();
+    await (await post(appRecording(tracing(new IndexNotReadyError("no index")), log), question())).text();
+    expect(runs.map((r) => [r.outcome, r.errorCode])).toEqual([
+      ["error", "insufficient_balance"],
+      ["error", "agent_timeout"],
+      ["error", "index_not_ready"],
+    ]);
+    // The model call before the failure was paid for, so it is counted.
+    expect(runs[0]!.llmCalls).toBe(1);
+  });
+
+  it("records a run that the client left as aborted", async () => {
+    const { runs, log } = recorder();
+    const hanging: Agent = {
+      version: "v-test",
+      async *run(_turns, signal) {
+        yield STEP;
+        await new Promise((_, reject) => {
+          // The client may have left before this point.
+          if (signal?.aborted) reject(new Error("aborted"));
+          signal?.addEventListener("abort", () => reject(new Error("aborted")));
+        });
+      },
+    };
+    const reader = (await post(appRecording(hanging, log), question())).body!.getReader();
+    await reader.read();
+    await reader.cancel();
+    await vi.waitFor(() => expect(runs).toHaveLength(1));
+    expect(runs[0]).toMatchObject({ outcome: "aborted", errorCode: null });
+  });
+
+  it("answers normally when the record cannot be written", async () => {
+    const { log } = recorder(true);
+    const raw = await (await post(appRecording(tracing(ANSWER), log), question())).text();
+    expect(parseEvents(raw).map((e) => e.type)).toEqual(["start", "step", "answer", "done"]);
+    await vi.waitFor(() => expect(console.error).toHaveBeenCalledWith("[chat] run not recorded:", expect.stringContaining("database down")));
+  });
+
+  it("records nothing when no model was asked", async () => {
+    const { log } = recorder();
+    const turns: ConversationTurn[] = [{ question: "问", answer: { kind: "notice", text: "旧" }, steps: [] }];
+    await (await post(appRecording(tracing(ANSWER), log, memoryStore(turns)), { conversationId: ID, retry: true })).text();
+    await (await post(appRecording(tracing(ANSWER), log, memoryStore([], { ask: async () => undefined })), question())).text();
+    expect(log.record).not.toHaveBeenCalled();
   });
 });

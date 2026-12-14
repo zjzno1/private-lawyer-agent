@@ -1,5 +1,7 @@
+import { createHash } from "node:crypto";
 import { Annotation, END, START, StateGraph, type LangGraphRunnableConfig } from "@langchain/langgraph";
-import type { Answer, ChatTurn, ResearchAnswer, Step } from "@pla/shared";
+import type { Answer, ChatTurn, NodeName, ResearchAnswer, SpanDetail, Step } from "@pla/shared";
+import { z } from "zod";
 import { formatArticleLabel, formatQuoteLabel } from "../law/index";
 import { addUsage, structuredOutput, type LLMProvider, type Usage } from "../llm/index";
 import { reciprocalRankFusion, type Evidence, type Retriever } from "../retrieval/index";
@@ -14,6 +16,7 @@ import {
   type ResearchPlan,
   type Understanding,
 } from "./schemas";
+import type { RunTrace } from "./trace";
 import { findUnsupportedMentions, pruneDraft, verifyDraft, type Issue } from "./verify";
 
 /** New articles per search round and per searched date, so that each of two laws gets its full share. */
@@ -51,8 +54,13 @@ export function planResearch(llm: LLMProvider, turns: ChatTurn[], today: string,
 }
 
 export interface Agent {
-  /** Yields progress and then exactly one answer. Throws on failure, cancellation or timeout. */
-  run(turns: ChatTurn[], signal?: AbortSignal): AsyncGenerator<AgentEvent>;
+  /**
+   * Yields progress and then exactly one answer. Throws on failure, cancellation or timeout.
+   * Pass a `trace` to record where the time and money went; it keeps the spans of a failed run too.
+   */
+  run(turns: ChatTurn[], signal?: AbortSignal, trace?: RunTrace): AsyncGenerator<AgentEvent>;
+  /** Changes whenever the prompts, output schemas or limits change, so that runs can be compared by version. */
+  readonly version: string;
 }
 
 export class AgentTimeoutError extends Error {
@@ -116,15 +124,45 @@ export async function searchAll(
   return { evidence: [...merged.values()], degraded: perDate.some((r) => r.degraded) };
 }
 
+/** Key of the run's trace in the graph config. */
+const TRACE = "trace";
+
+interface NodeContext {
+  /** The model, with calls recorded in this node's span when the run is traced. */
+  llm: LLMProvider;
+  /** Counts and labels for the trace; never text derived from the conversation. */
+  note: (detail: SpanDetail) => void;
+}
+
+type NodeFn = (state: AgentState, config: LangGraphRunnableConfig, ctx: NodeContext) => Promise<Update>;
+
 export function createAgent(options: AgentOptions): Agent {
   const { llm, retriever } = options;
   const emit = (config: LangGraphRunnableConfig, step: Step) => config.writer?.(step);
 
-  async function understand(state: AgentState, config: LangGraphRunnableConfig): Promise<Update> {
+  /** Times the node and records its model calls when the run has a trace. */
+  const traced =
+    (name: NodeName, fn: NodeFn) =>
+    async (state: AgentState, config: LangGraphRunnableConfig): Promise<Update> => {
+      const trace = config.configurable?.[TRACE] as RunTrace | undefined;
+      if (!trace) return fn(state, config, { llm, note: () => {} });
+      const span = trace.begin(name);
+      try {
+        const update = await fn(state, config, { llm: span.llm(llm), note: span.note });
+        span.end();
+        return update;
+      } catch (err) {
+        span.end(err);
+        throw err;
+      }
+    };
+
+  const understand: NodeFn = async (state, config, { llm, note }) => {
     emit(config, { name: "understand" });
     const { turns } = state;
     const today = options.today();
     const { data, usage } = await planResearch(llm, turns, today, config.signal);
+    note({ route: data.route });
 
     // These texts skip retrieval and verification, so they must not contain anything that would need a
     // source, nor links or contact details. A failed text is replaced, not revised: it is short anyway.
@@ -139,9 +177,9 @@ export function createAgent(options: AgentOptions): Agent {
     // The user's own words stay in the search: a rewrite may drop details or an article they named.
     const original = turns.at(-1)!.content.slice(0, 500);
     return { usage, plan: data, asOf, notes: caveat ? [caveat] : [], pendingQueries: [...new Set([original, ...data.queries])] };
-  }
+  };
 
-  async function search(state: AgentState, config: LangGraphRunnableConfig): Promise<Update> {
+  const search: NodeFn = async (state, config, { note }) => {
     const { pendingQueries, asOf } = state;
     // The first query of the first round is the question itself, which the user already sees. Models also
     // search for articles they remember; those are fine as search words but must not be shown as facts.
@@ -150,16 +188,18 @@ export function createAgent(options: AgentOptions): Agent {
     );
     emit(config, { name: "search", queries: shown, asOf });
     const { evidence, degraded } = await searchAll(retriever, pendingQueries, asOf, config.signal);
+    const merged = mergeEvidence(state.evidence, evidence, EVIDENCE_PER_SEARCH * asOf.length);
+    note({ queries: pendingQueries.length, dates: asOf.length, found: evidence.length, added: merged.length - state.evidence.length, degraded });
     return {
-      evidence: mergeEvidence(state.evidence, evidence, EVIDENCE_PER_SEARCH * asOf.length),
+      evidence: merged,
       pendingQueries: [],
       searchRounds: 1,
       notes: degraded ? ["语义检索暂时不可用，本次只使用了关键词检索，可能遗漏相关条文。"] : [],
       ...(evidence.length === 0 && state.evidence.length === 0 ? { answer: noEvidence(asOf, state.notes) } : {}),
     };
-  }
+  };
 
-  async function analyze(state: AgentState, config: LangGraphRunnableConfig): Promise<Update> {
+  const analyze: NodeFn = async (state, config, { llm, note }) => {
     const { plan, draft, issues, evidence, turns, asOf } = state;
     const rejected = draft && issues.length > 0 ? { draft, issues } : undefined;
     emit(config, rejected ? { name: "revise", problems: issues.length } : { name: "analyze", articles: evidence.length });
@@ -175,28 +215,30 @@ export function createAgent(options: AgentOptions): Agent {
       },
       maySearch ? DraftSchema : FinalDraftSchema,
     );
+    note({ articles: evidence.length, revision: Boolean(rejected), action: data.action });
     if (data.action === "search") return { usage, pendingQueries: data.queries };
     return { usage, draft: data, issues: [], revisions: rejected ? 1 : 0 };
-  }
+  };
 
-  async function verify(state: AgentState, config: LangGraphRunnableConfig): Promise<Update> {
+  const verify: NodeFn = async (state, config, { note }) => {
     emit(config, { name: "verify" });
     const { evidence, notes, asOf } = state;
     const draft = state.draft!;
     const issues = verifyDraft(draft, evidence, userTextOf(state.turns));
+    note({ issues: issues.length });
     if (issues.length > 0 && state.revisions < options.maxRevisions) return { issues };
 
     const kept = pruneDraft(draft, issues);
     if (!kept) return { issues, answer: unverifiable(asOf, notes) };
     const removed = issues.length > 0 ? ["部分内容没有通过引用核验，已经删除，分析可能不完整。"] : [];
     return { issues, answer: buildAnswer(kept, evidence, asOf, [...notes, ...removed]) };
-  }
+  };
 
   const graph = new StateGraph(State)
-    .addNode("understand", understand)
-    .addNode("search", search)
-    .addNode("analyze", analyze)
-    .addNode("verify", verify)
+    .addNode("understand", traced("understand", understand))
+    .addNode("search", traced("search", search))
+    .addNode("analyze", traced("analyze", analyze))
+    .addNode("verify", traced("verify", verify))
     .addEdge(START, "understand")
     .addConditionalEdges("understand", (s) => (s.answer ? END : "search"), [END, "search"])
     .addConditionalEdges("search", (s) => (s.answer ? END : "analyze"), [END, "analyze"])
@@ -205,7 +247,8 @@ export function createAgent(options: AgentOptions): Agent {
     .compile();
 
   return {
-    async *run(turns, signal) {
+    version: agentVersion(options),
+    async *run(turns, signal, trace) {
       const timeout = AbortSignal.timeout(options.maxRunMs);
       let state: AgentState | undefined;
       try {
@@ -214,6 +257,7 @@ export function createAgent(options: AgentOptions): Agent {
           {
             streamMode: ["custom", "values"],
             recursionLimit: options.maxSteps,
+            ...(trace ? { configurable: { [TRACE]: trace } } : {}),
             signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
           },
         );
@@ -231,6 +275,25 @@ export function createAgent(options: AgentOptions): Agent {
       yield { type: "answer", answer: state.answer, usage: state.usage, evidenceIds: state.evidence.map((e) => e.id) };
     },
   };
+}
+
+/**
+ * A short hash of everything that shapes the model's work: the prompt templates (rendered with fixed
+ * sample input), the output schemas and the limits. Models are recorded per call instead, and the rule
+ * checks in verify.ts are not covered.
+ */
+function agentVersion(options: AgentOptions): string {
+  const turns: ChatTurn[] = [{ role: "user", content: "x" }];
+  const prompts = [
+    understandPrompt(turns, "2000-01-01", true),
+    understandPrompt(turns, "2000-01-01", false),
+    answerPrompt({ question: "x", turns, evidence: [], asOf: ["2000-01-01"], maySearch: true }),
+  ];
+  const schemas = [UnderstandingSchema, UnderstandingWithoutClarifySchema, DraftSchema, FinalDraftSchema].map((s) =>
+    z.toJSONSchema(s, { io: "input" }),
+  );
+  const limits = [EVIDENCE_PER_SEARCH, MAX_SEARCH_ROUNDS, MAX_ANSWER_TOKENS, options.maxRevisions, options.maxSteps];
+  return createHash("sha256").update(JSON.stringify({ prompts, schemas, limits })).digest("hex").slice(0, 12);
 }
 
 const OUT_OF_SCOPE = "本系统只处理合同等民事法律问题，无法回答这个问题。";
