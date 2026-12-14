@@ -140,6 +140,18 @@ describe("agentContestant", () => {
     expect(result.choice).toBeUndefined();
   });
 
+  it("keeps the time and cost of each step", async () => {
+    const traced = (): Agent => ({
+      version: "test",
+      async *run(_turns, _signal, trace) {
+        trace?.begin("analyze").end();
+        yield { type: "answer", usage, answer: research("应选：AC"), evidenceIds: [] };
+      },
+    });
+    const result = await agentContestant(traced, retriever)(testCase);
+    expect(result.spans?.map((s) => s.name)).toEqual(["analyze"]);
+  });
+
   it("answers as of the day of the question", async () => {
     const days: string[] = [];
     const create = (asOf: string) => (days.push(asOf), agentSaying({ answer: research("应选：A"), evidenceIds: [] })());

@@ -1,6 +1,7 @@
-import type { Agent } from "@pla/core/agent";
+import { RunTrace, type Agent } from "@pla/core/agent";
 import { LLMError, structuredOutput, type LLMProvider } from "@pla/core/llm";
 import type { Retriever } from "@pla/core/retrieval";
+import type { NodeSpan } from "@pla/shared";
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
 
@@ -77,6 +78,8 @@ export interface ExamResult {
   costUsd: number | null;
   /** The complete answer, for reading it afterwards. */
   text: string;
+  /** Time, tokens and cost per agent step; only known for the agent. */
+  spans?: NodeSpan[];
 }
 
 export type Contestant = (testCase: ExamCase) => Promise<Omit<ExamResult, "id" | "seconds" | "outcome">>;
@@ -117,14 +120,17 @@ export async function checkQuotes(quotes: readonly Quote[], retriever: Retriever
 /** `createFor` receives the day to answer as of, because an agent is bound to its "today". */
 export function agentContestant(createFor: (asOf: string) => Agent, retriever: Retriever): Contestant {
   return async (testCase) => {
-    for await (const event of createFor(testCase.asOf).run([{ role: "user", content: formatQuestion(testCase) }])) {
+    const trace = new RunTrace();
+    const turns = [{ role: "user" as const, content: formatQuestion(testCase) }];
+    for await (const event of createFor(testCase.asOf).run(turns, undefined, trace)) {
       if (event.type !== "answer") continue;
       const { answer, usage, evidenceIds } = event;
       const missing = missingArticles(testCase.expected, evidenceIds);
       const costUsd = usage.estimatedCostUsd;
+      const spans = trace.spans;
       if (answer.kind !== "research") {
         const text = answer.kind === "notice" ? answer.text : answer.questions.join("\n");
-        return { quotes: NO_QUOTES, missing, costUsd, text };
+        return { quotes: NO_QUOTES, missing, costUsd, text, spans };
       }
       const quotes = answer.points.flatMap((p) => p.citations);
       return {
@@ -132,6 +138,7 @@ export function agentContestant(createFor: (asOf: string) => Agent, retriever: R
         quotes: await checkQuotes(quotes, retriever, testCase.asOf),
         missing,
         costUsd,
+        spans,
         text: [...answer.points.map((p) => `- ${p.text}（${p.citations.map((c) => `${c.label}：“${c.quote}”`).join("；")}）`), answer.conclusion].join("\n"),
       };
     }

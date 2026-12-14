@@ -24,6 +24,8 @@ const EVIDENCE_PER_SEARCH = 12;
 const MAX_SEARCH_ROUNDS = 2;
 /** Includes reasoning tokens, so leave room for both. */
 const MAX_ANSWER_TOKENS = 8_000;
+/** Part of the version: a different setting is a different agent. */
+const ANSWER_THINKING = "low";
 
 export interface AgentOptions {
   llm: LLMProvider;
@@ -209,7 +211,7 @@ export function createAgent(options: AgentOptions): Agent {
       llm,
       {
         messages: answerPrompt({ question: plan!.question, turns, evidence, asOf, maySearch, rejected }),
-        thinking: "low",
+        thinking: ANSWER_THINKING,
         maxTokens: MAX_ANSWER_TOKENS,
         signal: config.signal,
       },
@@ -292,7 +294,7 @@ function agentVersion(options: AgentOptions): string {
   const schemas = [UnderstandingSchema, UnderstandingWithoutClarifySchema, DraftSchema, FinalDraftSchema].map((s) =>
     z.toJSONSchema(s, { io: "input" }),
   );
-  const limits = [EVIDENCE_PER_SEARCH, MAX_SEARCH_ROUNDS, MAX_ANSWER_TOKENS, options.maxRevisions, options.maxSteps];
+  const limits = [EVIDENCE_PER_SEARCH, MAX_SEARCH_ROUNDS, MAX_ANSWER_TOKENS, ANSWER_THINKING, options.maxRevisions, options.maxSteps];
   return createHash("sha256").update(JSON.stringify({ prompts, schemas, limits })).digest("hex").slice(0, 12);
 }
 
