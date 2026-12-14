@@ -21,4 +21,9 @@ it("keeps the wording of frequently cited articles", async () => {
   expect(await text("civil-code-2020", 586)).toContain("不得超过主合同标的额的百分之二十");
   expect(await text("contract-law-1999", 382)).toBe("仓储合同自成立时生效。");
   expect(await text("contract-law-1999", 2)).toMatch(/协议。\n婚姻、收养、监护/);
+  expect(await text("guarantee-law-1995", 90)).toContain("定金合同从实际交付定金之日起生效。");
+  expect(await text("property-law-2007", 16)).toBe("不动产登记簿是物权归属和内容的根据。\n不动产登记簿由登记机构管理。");
+  expect(await text("property-law-2007", 20)).toContain("预告登记后，未经预告登记的权利人同意，处分该不动产的，不发生物权效力。");
+  expect(await text("technology-contract-law-1987", 43)).toContain("任何一方无权分享另一方后续改进的技术成果");
+  expect(await text("spc-contract-law-2-2009", 20)).toContain("优先抵充对债权人缺乏担保或者担保数额最少的债务");
 });

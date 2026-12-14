@@ -15,6 +15,22 @@ describe("extractParagraphs", () => {
     expect(extractParagraphs(html, ".desktop")).toEqual(["第一条 甲 方。", "（一）乙；", "（二）丙。"]);
   });
 
+  it("reads headings in document order, without repeating paragraphs a heading wraps", () => {
+    const html = `<div class="t">
+      <div class="mw-heading"><h2>第一章&#12288;总则</h2><span>编辑</span></div><p>第一条 甲。</p>
+      <h2><a name="x">第二章&#12288;抵押</a><p><strong>第一节&#12288;一般规定</strong></p><p>第二条 乙。</p></h2>
+      <h3>第三章<br/>附则</h3></div>`;
+    expect(extractParagraphs(html, ".t")).toEqual([
+      "第一章 总则",
+      "第一条 甲。",
+      "第二章 抵押",
+      "第一节 一般规定",
+      "第二条 乙。",
+      "第三章",
+      "附则",
+    ]);
+  });
+
   it("fails when the selector is missing or ambiguous", () => {
     expect(() => extractParagraphs("<p>x</p>", ".text")).toThrow("matched 0");
     expect(() => extractParagraphs('<i class="t"></i><i class="t"></i>', ".t")).toThrow("matched 2");

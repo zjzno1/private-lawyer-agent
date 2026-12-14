@@ -43,6 +43,29 @@ describe("findCitations", () => {
   ])("ignores %s", (query) => {
     expect(cite(query)).toEqual([]);
   });
+
+  describe("with laws whose names contain 合同法", () => {
+    const more: LawName[] = [
+      ...LAWS,
+      { id: "spc-contract-law-2", title: "最高人民法院关于适用《中华人民共和国合同法》若干问题的解释（二）", shortTitle: "合同法解释（二）", aliases: ["合同法解释二", "合同法司法解释二"] },
+      { id: "technology-contract-law", title: "中华人民共和国技术合同法", shortTitle: "技术合同法", aliases: [] },
+    ];
+    const citeMore = (query: string) => findCitations(query, more).map((c) => `${c.lawId}:${c.number}`);
+
+    it.each([
+      ["合同法解释（二）第二十条", ["spc-contract-law-2:20"]],
+      ["合同法司法解释二第21条", ["spc-contract-law-2:21"]],
+      ["《技术合同法》第四十三条", ["technology-contract-law:43"]],
+      ["合同法第94条和合同法解释二第24条", ["contract-law:94", "spc-contract-law-2:24"]],
+      ["技术合同法第43条与合同法第354条", ["technology-contract-law:43", "contract-law:354"]],
+    ])("%s", (query, expected) => {
+      expect(citeMore(query)).toEqual(expected);
+    });
+
+    it("still ignores a law that is not loaded", () => {
+      expect(citeMore("劳动合同法第19条")).toEqual([]);
+    });
+  });
 });
 
 describe("reciprocalRankFusion", () => {

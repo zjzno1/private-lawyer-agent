@@ -117,5 +117,119 @@
       "endMarker": "相关链接",
       "sha256": "4c3b05e6796f435518b6e65e97cb38c26e09ee89ef04d8ee8696d3a870a45519"
     }
+  },
+  {
+    "law": {
+      "id": "spc-contract-law-2",
+      "title": "最高人民法院关于适用《中华人民共和国合同法》若干问题的解释（二）",
+      "shortTitle": "合同法解释（二）",
+      "type": "judicial_interpretation",
+      "issuer": "最高人民法院",
+      "aliases": [
+        "合同法解释二",
+        "合同法司法解释（二）",
+        "合同法司法解释二"
+      ]
+    },
+    "version": {
+      "id": "spc-contract-law-2-2009",
+      "documentNumber": "法释〔2009〕5号",
+      "adoptedOn": "2009-02-09",
+      "publishedOn": "2009-04-24",
+      "effectiveFrom": "2009-05-13",
+      "effectiveTo": "2021-01-01",
+      "articleCount": 30
+    },
+    "source": {
+      "url": "https://www.court.gov.cn/fabu/xiangqing/64.html",
+      "publisher": "最高人民法院",
+      "retrievedOn": "2026-12-14",
+      "file": "spc-contract-law-2-2009.html",
+      "selector": ".txt_txt",
+      "sha256": "12a178e4b95b19f44721d069c05f48b8baa4a5f0cf2e7944322d2aee1d376cfd"
+    }
+  },
+  {
+    "law": {
+      "id": "property-law",
+      "title": "中华人民共和国物权法",
+      "shortTitle": "物权法",
+      "type": "law",
+      "issuer": "全国人民代表大会",
+      "aliases": []
+    },
+    "version": {
+      "id": "property-law-2007",
+      "documentNumber": "中华人民共和国主席令第六十二号",
+      "adoptedOn": "2007-03-16",
+      "publishedOn": "2007-03-16",
+      "effectiveFrom": "2007-10-01",
+      "effectiveTo": "2021-01-01",
+      "articleCount": 247
+    },
+    "source": {
+      "url": "https://www.cecc.gov/resources/legal-provisions/property-law-of-the-peoples-republic-of-china-chinese-text",
+      "publisher": "美国国会及行政当局中国委员会（转载自中国政府网）",
+      "retrievedOn": "2026-12-14",
+      "file": "property-law-2007.html",
+      "selector": ".prc-legal-provision__field-body-chinese",
+      "sha256": "26ba0435ce4064f75fabe4fdf5d2c79f7fea2ef364ab8b5df9bc66fc7ce1cebe"
+    }
+  },
+  {
+    "law": {
+      "id": "guarantee-law",
+      "title": "中华人民共和国担保法",
+      "shortTitle": "担保法",
+      "type": "law",
+      "issuer": "全国人民代表大会常务委员会",
+      "aliases": []
+    },
+    "version": {
+      "id": "guarantee-law-1995",
+      "documentNumber": "中华人民共和国主席令第五十号",
+      "adoptedOn": "1995-06-30",
+      "publishedOn": "1995-06-30",
+      "effectiveFrom": "1995-10-01",
+      "effectiveTo": "2021-01-01",
+      "articleCount": 96
+    },
+    "source": {
+      "url": "https://zh.wikisource.org/wiki/%E4%B8%AD%E5%8D%8E%E4%BA%BA%E6%B0%91%E5%85%B1%E5%92%8C%E5%9B%BD%E6%8B%85%E4%BF%9D%E6%B3%95",
+      "publisher": "维基文库",
+      "retrievedOn": "2026-12-14",
+      "file": "guarantee-law-1995.html",
+      "selector": ".mw-parser-output",
+      "endMarker": "本作品来自",
+      "sha256": "ad683027193b14d5269c775a9cae3655c6dedd306439d47ce97d57dc0ad9413d"
+    }
+  },
+  {
+    "law": {
+      "id": "technology-contract-law",
+      "title": "中华人民共和国技术合同法",
+      "shortTitle": "技术合同法",
+      "type": "law",
+      "issuer": "全国人民代表大会常务委员会",
+      "aliases": []
+    },
+    "version": {
+      "id": "technology-contract-law-1987",
+      "documentNumber": "中华人民共和国主席令第五十三号",
+      "adoptedOn": "1987-06-23",
+      "publishedOn": "1987-06-23",
+      "effectiveFrom": "1987-11-01",
+      "effectiveTo": "1999-10-01",
+      "articleCount": 55
+    },
+    "source": {
+      "url": "https://zh.wikisource.org/wiki/%E4%B8%AD%E5%8D%8E%E4%BA%BA%E6%B0%91%E5%85%B1%E5%92%8C%E5%9B%BD%E6%8A%80%E6%9C%AF%E5%90%88%E5%90%8C%E6%B3%95",
+      "publisher": "维基文库",
+      "retrievedOn": "2026-12-14",
+      "file": "technology-contract-law-1987.html",
+      "selector": ".mw-parser-output",
+      "endMarker": "本作品来自",
+      "sha256": "74639118d2ade3c674d1d64bab14ef13a8e6d79973947657b0248f3997712b5a"
+    }
   }
 ]

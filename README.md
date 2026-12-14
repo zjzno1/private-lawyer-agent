@@ -157,8 +157,14 @@ prints latency percentiles and average cost per kind of answer, the share of tim
 | 民法典总则编解释（法释〔2022〕6号） | since 2022-03-01 | 39 |
 | 民法典合同编通则解释（法释〔2023〕13号） | since 2023-12-05 | 69 |
 | 合同法 | 1999-10-01 to 2020-12-31 | 428 |
+| 合同法解释（二）（法释〔2009〕5号） | 2009-05-13 to 2020-12-31 | 30 |
+| 物权法 | 2007-10-01 to 2020-12-31 | 247 |
+| 担保法 | 1995-10-01 to 2020-12-31 | 96 |
+| 技术合同法 | 1987-11-01 to 1999-09-30 | 55 |
 
-The repealed Contract Law is kept because it still governs many older contracts. Each version has a validity period, and the database rejects overlapping versions of the same law.
+Repealed texts are kept because they still govern older contracts and events. Each version has a validity period, and the database rejects overlapping versions of the same law.
+
+Official pages for some repealed laws are no longer online. 物权法 comes from a mirror of the gov.cn page, and 担保法 and 技术合同法 come from Wikisource. Each of these four repealed texts was compared article by article with a second copy ([LawRefBook/Laws](https://github.com/LawRefBook/Laws)). The only difference found was in 物权法 article 16: the mirror merged two paragraphs, and a third copy confirmed the split. That fix is recorded in `data/corrections/`.
 
 `pnpm data:import` can be run repeatedly; it only writes articles that changed. `pnpm data:build` regenerates `data/laws/` from the pages in `data/raw/` (not committed). It stops if a page no longer matches its recorded hash, if an article is missing, or if a correction does not match the source text.
 

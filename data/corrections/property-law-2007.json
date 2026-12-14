@@ -1,0 +1,14 @@
+{
+  "reason": "The downloaded page merges the two paragraphs (款) of article 16.",
+  "consulted": [
+    "https://zh.wikisource.org/wiki/%E4%B8%AD%E5%8D%8E%E4%BA%BA%E6%B0%91%E5%85%B1%E5%92%8C%E5%9B%BD%E7%89%A9%E6%9D%83%E6%B3%95",
+    "https://github.com/LawRefBook/Laws"
+  ],
+  "articles": [
+    {
+      "number": 16,
+      "from": "不动产登记簿是物权归属和内容的根据。不动产登记簿由登记机构管理。",
+      "to": "不动产登记簿是物权归属和内容的根据。\n不动产登记簿由登记机构管理。"
+    }
+  ]
+}

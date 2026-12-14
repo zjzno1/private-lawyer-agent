@@ -10,12 +10,15 @@ export function extractParagraphs(html: string, selector: string): string[] {
   if (root.length !== 1) throw new Error(`Selector "${selector}" matched ${root.length} elements, expected 1`);
 
   root.find("script, style").remove();
+  // Line breaks in the HTML source mean nothing; only <br> separates printed lines.
+  root.find("br").replaceWith(LINE_BREAK);
   const lines: string[] = [];
-  root.find("p").each((_, element) => {
-    const p = $(element);
-    // Line breaks in the HTML source mean nothing; only <br> separates printed lines.
-    p.find("br").replaceWith(LINE_BREAK);
-    lines.push(...p.text().split(LINE_BREAK));
+  // Some pages print chapter titles as <h2> rather than <p>. Elements come back in document order.
+  root.find("p, h1, h2, h3, h4, h5, h6").each((_, element) => {
+    const block = $(element);
+    // A heading may wrap the paragraphs of its chapter; those are read as paragraphs of their own.
+    const own = /^h\d$/.test(element.tagName) ? block.clone().children("p").remove().end() : block;
+    lines.push(...own.text().split(LINE_BREAK));
   });
   return lines.map(normalizeLine).filter((line) => line !== "");
 }

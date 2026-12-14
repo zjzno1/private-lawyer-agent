@@ -18,6 +18,9 @@ const embedder: Embedder = {
     }),
 };
 
+const manifest = await readManifest();
+const total = manifest.reduce((n, m) => n + m.version.articleCount, 0);
+
 describe.runIf(hasDatabase)("search (integration)", () => {
   let test: TestDatabase;
   let retriever: Retriever;
@@ -27,18 +30,18 @@ describe.runIf(hasDatabase)("search (integration)", () => {
 
   beforeAll(async () => {
     test = await createTestDatabase();
-    for (const entry of await readManifest()) await importLaw(test.db, entry, await readArticles(entry.version.id));
+    for (const entry of manifest) await importLaw(test.db, entry, await readArticles(entry.version.id));
     retriever = createRetriever({ store: createArticleStore(test.db), embedder });
   });
 
   afterAll(() => test.drop());
 
   it("refuses to search before the index is complete", async () => {
-    await expect(retriever.search({ query: "违约金", asOf: "2026-01-01" })).rejects.toThrow("1796 articles are not indexed");
+    await expect(retriever.search({ query: "违约金", asOf: "2026-01-01" })).rejects.toThrow(`${total} articles are not indexed`);
   });
 
   it("indexes every article once, then only those that changed", async () => {
-    expect(await indexArticles(test.db, embedder)).toBe(1796);
+    expect(await indexArticles(test.db, embedder)).toBe(total);
     expect(await indexArticles(test.db, embedder)).toBe(0);
 
     const [entry] = await readManifest();
@@ -52,20 +55,22 @@ describe.runIf(hasDatabase)("search (integration)", () => {
   it("treats an index built with another model as missing", async () => {
     const store = createArticleStore(test.db);
     expect(await store.countUnindexed(indexVersion)).toBe(0);
-    expect(await store.countUnindexed(indexVersionFor("other-model"))).toBe(1796);
+    expect(await store.countUnindexed(indexVersionFor("other-model"))).toBe(total);
   });
 
   it.each([
-    ["2020-12-31", "contract-law-1999"],
-    ["2021-01-01", "civil-code-2020"],
-  ])("searches only the law in force on %s", async (asOf, version) => {
+    ["1999-09-30", ["technology-contract-law-1987", "guarantee-law-1995"]],
+    ["1999-10-01", ["contract-law-1999", "guarantee-law-1995"]],
+    ["2020-12-31", ["contract-law-1999", "spc-contract-law-2-2009", "property-law-2007", "guarantee-law-1995"]],
+    ["2021-01-01", ["civil-code-2020"]],
+  ])("searches only the laws in force on %s", async (asOf, versions) => {
     const found = await ids("约定的违约金过分高于造成的损失", asOf, 50);
     expect(found).toHaveLength(50);
-    expect(found.every((id) => id.startsWith(`${version}:`))).toBe(true);
+    expect(new Set(found.map((id) => id.split(":")[0]))).toEqual(new Set(versions));
   });
 
   it("finds nothing on a day when no stored law was in force", async () => {
-    expect(await ids("违约金", "1990-01-01")).toEqual([]);
+    expect(await ids("违约金", "1987-10-31")).toEqual([]);
   });
 
   it("ranks rare words above common ones", async () => {

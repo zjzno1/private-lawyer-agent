@@ -23,7 +23,7 @@ describe.runIf(hasDatabase)("import (integration)", () => {
 
   it("imports everything once and changes nothing the second time", async () => {
     const first = await importAll();
-    expect(first.reduce((n, r) => n + r.inserted, 0)).toBe(1260 + 428 + 39 + 69);
+    expect(first.reduce((n, r) => n + r.inserted, 0)).toBe(1260 + 428 + 39 + 69 + 30 + 247 + 96 + 55);
     const before = await listArticles(db, "civil-code-2020");
 
     for (const r of await importAll()) expect(r).toMatchObject({ inserted: 0, updated: 0 });
@@ -46,6 +46,8 @@ describe.runIf(hasDatabase)("import (integration)", () => {
     ["contract-law", "2021-01-01", "not_in_force"],
     ["civil-code", "2020-12-31", "not_in_force"],
     ["civil-code", "2021-01-01", "civil-code-2020"],
+    ["technology-contract-law", "1999-09-30", "technology-contract-law-1987"],
+    ["technology-contract-law", "1999-10-01", "not_in_force"],
     ["no-such-law", "2021-01-01", "unknown_law"],
   ])("%s on %s -> %s", async (law, asOf, expected) => {
     const found = await findVersion(db, law, asOf);
