@@ -62,7 +62,7 @@ describe.runIf(hasDatabase)("search (integration)", () => {
     ["1999-09-30", ["technology-contract-law-1987", "guarantee-law-1995"]],
     ["1999-10-01", ["contract-law-1999", "guarantee-law-1995"]],
     ["2020-12-31", ["contract-law-1999", "spc-contract-law-2-2009", "property-law-2007", "guarantee-law-1995"]],
-    ["2021-01-01", ["civil-code-2020"]],
+    ["2021-01-01", ["civil-code-2020", "spc-civil-code-security-2020", "spc-construction-contract-2020"]],
   ])("searches only the laws in force on %s", async (asOf, versions) => {
     const found = await ids("约定的违约金过分高于造成的损失", asOf, 50);
     expect(found).toHaveLength(50);

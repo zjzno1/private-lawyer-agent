@@ -7,7 +7,7 @@ const manifest = await readManifest();
 
 describe.each(manifest.map((m) => [m.version.id, m] as const))("%s", (id, entry) => {
   it("is complete and clean", async () => {
-    expect(findProblems(await readArticles(id), entry.version.articleCount)).toEqual([]);
+    expect(findProblems(await readArticles(id), entry.version.articleCount, { noHeadings: entry.source.noHeadings })).toEqual([]);
   });
 
   it("contains its corrections", async () => {
@@ -26,4 +26,6 @@ it("keeps the wording of frequently cited articles", async () => {
   expect(await text("property-law-2007", 20)).toContain("预告登记后，未经预告登记的权利人同意，处分该不动产的，不发生物权效力。");
   expect(await text("technology-contract-law-1987", 43)).toContain("任何一方无权分享另一方后续改进的技术成果");
   expect(await text("spc-contract-law-2-2009", 20)).toContain("优先抵充对债权人缺乏担保或者担保数额最少的债务");
+  expect(await text("spc-construction-contract-2020", 1)).toContain("（一）承包人未取得建筑业企业资质或者超越资质等级的；");
+  expect(await text("spc-civil-code-security-2020", 18)).toContain("承担了担保责任或者赔偿责任的担保人");
 });

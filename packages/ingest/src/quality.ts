@@ -8,15 +8,23 @@ const CHECKS: { name: string; fails: (line: string) => boolean }[] = [
   { name: "article label inside the text", fails: (l) => /[。；]第[一二三四五六七八九十百千零]+条(?![、和至的规第之（])/.test(l) },
 ];
 
+export interface QualityOptions {
+  /** The text has no parts or chapters: every heading path must be empty instead of present. */
+  noHeadings?: boolean | undefined;
+}
+
 /** Returns every problem found; an empty list means the text may be published. */
-export function findProblems(articles: ArticleRecord[], expectedCount: number): string[] {
+export function findProblems(articles: ArticleRecord[], expectedCount: number, { noHeadings = false }: QualityOptions = {}): string[] {
   const problems: string[] = [];
   if (articles.length !== expectedCount) problems.push(`expected ${expectedCount} articles, found ${articles.length}`);
 
   articles.forEach((article, index) => {
     const at = `article ${article.number}`;
     if (article.number !== index + 1) problems.push(`${at}: expected number ${index + 1} at this position`);
-    if (article.path.length === 0) problems.push(`${at}: no heading`);
+    // Both directions are checked: a lost heading and a heading where the text has none are parse errors.
+    if (noHeadings ? article.path.length > 0 : article.path.length === 0) {
+      problems.push(`${at}: ${noHeadings ? "unexpected heading" : "no heading"}`);
+    }
     if (article.text === "") {
       problems.push(`${at}: empty`);
       return;

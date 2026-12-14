@@ -10,7 +10,9 @@ const HEADINGS: RegExp[] = [
   new RegExp(`^第${CN}分编 ?.+$`),
   // Judicial interpretations number their parts "一、一般规定".
   new RegExp(`^第${CN}章 ?.+$|^${CN}、.+$`),
-  new RegExp(`^第${CN}节 ?.+$`),
+  // Judicial interpretations divide those parts into "（一）不动产抵押". Items inside an article look the
+  // same but always end in punctuation (the quality check requires it), so a bare line is a heading.
+  new RegExp(`^第${CN}节 ?.+$|^（${CN}）[^。；：，]+$`),
 ];
 
 /** "第八章违约责任" and "总 则" are printed with varying spaces; store one form. */

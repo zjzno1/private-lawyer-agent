@@ -85,8 +85,13 @@ function Citation({ citation, source }: { citation: CitationData; source: Source
       <div className={styles.source}>
         <p className={styles.sourceMeta}>
           {source.lawTitle}（{source.documentNumber}）
-          <br />
-          {source.path.join(" / ")}
+          {/* Some interpretations are not divided into chapters. */}
+          {source.path.length > 0 && (
+            <>
+              <br />
+              {source.path.join(" / ")}
+            </>
+          )}
         </p>
         <p className={styles.text}>
           {parts ? (

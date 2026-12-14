@@ -17,7 +17,7 @@ describe("extractParagraphs", () => {
 
   it("reads headings in document order, without repeating paragraphs a heading wraps", () => {
     const html = `<div class="t">
-      <div class="mw-heading"><h2>第一章&#12288;总则</h2><span>编辑</span></div><p>第一条 甲。</p>
+      <div class="mw-heading"><h2>第一章&#12288;总则</h2></div><p>第一条 甲。</p>
       <h2><a name="x">第二章&#12288;抵押</a><p><strong>第一节&#12288;一般规定</strong></p><p>第二条 乙。</p></h2>
       <h3>第三章<br/>附则</h3></div>`;
     expect(extractParagraphs(html, ".t")).toEqual([
@@ -29,6 +29,15 @@ describe("extractParagraphs", () => {
       "第三章",
       "附则",
     ]);
+  });
+
+  it("reads text written straight into the container, one line per <br>, between paragraphs", () => {
+    const html = `<div class="t"><div><strong>某解释</strong></div><p>为了……，制定本解释。</p>
+      &#12288;&#12288;一、一般规定<br>
+      &#12288;&#12288;第一条<span>甲。</span><br>
+      &#12288;&#12288;乙。<br>
+      <p>第二条 丙。</p>尾</div>`;
+    expect(extractParagraphs(html, ".t")).toEqual(["某解释", "为了……，制定本解释。", "一、一般规定", "第一条甲。", "乙。", "第二条 丙。", "尾"]);
   });
 
   it("fails when the selector is missing or ambiguous", () => {
@@ -115,6 +124,16 @@ describe("findProblems", () => {
     ["merged articles", [article(1), article(2, "甲。第三条要约可以撤销。")], "article label"],
   ])("reports a %s", (_name, articles, message) => {
     expect(findProblems(articles, 2).join("\n")).toContain(message);
+  });
+
+  it("requires headings unless the text has none, and then forbids them", () => {
+    const flat = [
+      { number: 1, path: [], text: "甲。" },
+      { number: 2, path: [], text: "乙。" },
+    ];
+    expect(findProblems(flat, 2).join("\n")).toContain("article 1: no heading");
+    expect(findProblems(flat, 2, { noHeadings: true })).toEqual([]);
+    expect(findProblems([article(1), article(2)], 2, { noHeadings: true }).join("\n")).toContain("unexpected heading");
   });
 });
 

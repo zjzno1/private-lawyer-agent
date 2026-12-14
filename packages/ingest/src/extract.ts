@@ -1,25 +1,48 @@
 import { load } from "cheerio";
 
-/** Private-use character, so it cannot occur in the text and the HTML parser keeps it (it drops NUL). */
-const LINE_BREAK = "\uE000";
+/** A node of the parsed page (domhandler's AnyNode, which cheerio does not re-export). */
+type DomNode = Exclude<Parameters<typeof load>[0], string | Buffer | unknown[]>;
 
-/** Returns the printed paragraphs of a saved page, one string each, without blank ones. */
+/** Private-use character, so it cannot occur in the text and the HTML parser keeps it (it drops NUL). */
+const LINE_BREAK = "";
+
+/** Elements that start a new printed paragraph. Anything else (spans, links, bold) is part of the line. */
+const BLOCK = new Set(["p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "li", "ul", "ol", "table", "tr", "td", "th", "section", "article", "blockquote"]);
+
+/**
+ * Returns the printed paragraphs of a saved page, one string each, without blank ones. Pages put the text
+ * in <p>, in headings (some wrapping a whole chapter), or straight into the container with <br> between
+ * lines; all are read in document order.
+ */
 export function extractParagraphs(html: string, selector: string): string[] {
   const $ = load(html);
   const root = $(selector);
   if (root.length !== 1) throw new Error(`Selector "${selector}" matched ${root.length} elements, expected 1`);
-
   root.find("script, style").remove();
-  // Line breaks in the HTML source mean nothing; only <br> separates printed lines.
-  root.find("br").replaceWith(LINE_BREAK);
+
   const lines: string[] = [];
-  // Some pages print chapter titles as <h2> rather than <p>. Elements come back in document order.
-  root.find("p, h1, h2, h3, h4, h5, h6").each((_, element) => {
-    const block = $(element);
-    // A heading may wrap the paragraphs of its chapter; those are read as paragraphs of their own.
-    const own = /^h\d$/.test(element.tagName) ? block.clone().children("p").remove().end() : block;
-    lines.push(...own.text().split(LINE_BREAK));
-  });
+  let current = "";
+  const flush = () => {
+    lines.push(...current.split(LINE_BREAK));
+    current = "";
+  };
+  const walk = (node: DomNode) => {
+    if (node.type === "text") {
+      // Line breaks in the HTML source mean nothing; only <br> and block boundaries separate printed lines.
+      current += node.data;
+    } else if (node.type === "tag") {
+      if (node.name === "br") {
+        current += LINE_BREAK;
+        return;
+      }
+      const block = BLOCK.has(node.name);
+      if (block) flush();
+      node.children.forEach(walk);
+      if (block) flush();
+    }
+  };
+  root.contents().each((_, node) => walk(node));
+  flush();
   return lines.map(normalizeLine).filter((line) => line !== "");
 }
 

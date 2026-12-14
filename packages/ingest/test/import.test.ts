@@ -23,7 +23,7 @@ describe.runIf(hasDatabase)("import (integration)", () => {
 
   it("imports everything once and changes nothing the second time", async () => {
     const first = await importAll();
-    expect(first.reduce((n, r) => n + r.inserted, 0)).toBe(1260 + 428 + 39 + 69 + 30 + 247 + 96 + 55);
+    expect(first.reduce((n, r) => n + r.inserted, 0)).toBe(1260 + 428 + 39 + 69 + 30 + 247 + 96 + 55 + 45 + 71);
     const before = await listArticles(db, "civil-code-2020");
 
     for (const r of await importAll()) expect(r).toMatchObject({ inserted: 0, updated: 0 });

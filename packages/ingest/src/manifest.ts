@@ -34,6 +34,8 @@ export const SourceSchema = z.object({
     selector: z.string().min(1),
     /** A line starting with this ends the text (links or credits inside the same element). */
     endMarker: z.string().min(1).optional(),
+    /** The text is not divided into parts or chapters, so its articles have an empty heading path. */
+    noHeadings: z.literal(true).optional(),
   }),
 });
 export type Source = z.infer<typeof SourceSchema>;
@@ -46,7 +48,8 @@ export const ManifestSchema = z.array(SourceSchema).refine(
 /** One line of data/laws/<version id>.jsonl. */
 export const ArticleRecordSchema = z.object({
   number: z.number().int().positive(),
-  path: z.array(z.string().min(1)).min(1),
+  /** Headings from the outermost; empty only for texts without parts or chapters (checked by findProblems). */
+  path: z.array(z.string().min(1)),
   text: z.string().min(1),
 });
 export type ArticleRecord = z.infer<typeof ArticleRecordSchema>;

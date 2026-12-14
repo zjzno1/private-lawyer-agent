@@ -16,7 +16,7 @@ export function buildArticles(html: Buffer, { source, version }: Source, correct
   const parsed = parseArticles(paragraphs, source.endMarker);
   const articles = corrections ? applyCorrections(parsed, corrections) : parsed;
 
-  const problems = findProblems(articles, version.articleCount);
+  const problems = findProblems(articles, version.articleCount, { noHeadings: source.noHeadings });
   if (problems.length > 0) {
     throw new Error(`${version.id}: ${problems.length} problem(s)\n${problems.slice(0, 20).map((p) => `  - ${p}`).join("\n")}`);
   }

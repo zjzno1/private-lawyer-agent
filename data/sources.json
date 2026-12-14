@@ -231,5 +231,70 @@
       "endMarker": "本作品来自",
       "sha256": "74639118d2ade3c674d1d64bab14ef13a8e6d79973947657b0248f3997712b5a"
     }
+  },
+  {
+    "law": {
+      "id": "spc-construction-contract",
+      "title": "最高人民法院关于审理建设工程施工合同纠纷案件适用法律问题的解释（一）",
+      "shortTitle": "建设工程施工合同解释（一）",
+      "type": "judicial_interpretation",
+      "issuer": "最高人民法院",
+      "aliases": [
+        "建设工程施工合同解释一",
+        "建设工程施工合同司法解释（一）",
+        "建设工程施工合同司法解释一",
+        "建工解释（一）",
+        "建工解释一"
+      ]
+    },
+    "version": {
+      "id": "spc-construction-contract-2020",
+      "documentNumber": "法释〔2020〕25号",
+      "adoptedOn": "2020-12-25",
+      "publishedOn": "2020-12-29",
+      "effectiveFrom": "2021-01-01",
+      "effectiveTo": null,
+      "articleCount": 45
+    },
+    "source": {
+      "url": "https://www.court.gov.cn/fabu/xiangqing/282111.html",
+      "publisher": "最高人民法院",
+      "retrievedOn": "2026-12-14",
+      "file": "spc-construction-contract-1-2020.html",
+      "selector": ".txt_txt",
+      "noHeadings": true,
+      "sha256": "7c99acc156d9052295aaf0b56d5cb12e83037d799aa47bd596a40a50e04e189d"
+    }
+  },
+  {
+    "law": {
+      "id": "spc-civil-code-security",
+      "title": "最高人民法院关于适用《中华人民共和国民法典》有关担保制度的解释",
+      "shortTitle": "民法典担保制度解释",
+      "type": "judicial_interpretation",
+      "issuer": "最高人民法院",
+      "aliases": [
+        "担保制度解释",
+        "担保制度司法解释",
+        "民法典担保制度司法解释"
+      ]
+    },
+    "version": {
+      "id": "spc-civil-code-security-2020",
+      "documentNumber": "法释〔2020〕28号",
+      "adoptedOn": "2020-12-25",
+      "publishedOn": "2020-12-31",
+      "effectiveFrom": "2021-01-01",
+      "effectiveTo": null,
+      "articleCount": 71
+    },
+    "source": {
+      "url": "https://www.court.gov.cn/fabu/xiangqing/282721.html",
+      "publisher": "最高人民法院",
+      "retrievedOn": "2026-12-14",
+      "file": "spc-security-2020.html",
+      "selector": ".txt_txt",
+      "sha256": "8902e2828f2ab5aa6d336358a1efbc9bd8e289f5553f62f1a05aaf6f3cb57ed4"
+    }
   }
 ]

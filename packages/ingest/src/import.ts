@@ -6,7 +6,7 @@ import { findProblems } from "./quality";
 export async function importLaw(db: Database, entry: Source, articles: ArticleRecord[]): Promise<SaveResult> {
   const { law, version, source } = entry;
   // The JSONL files are edited by pull request, so they are checked again here and not only at build time.
-  const problems = findProblems(articles, version.articleCount);
+  const problems = findProblems(articles, version.articleCount, { noHeadings: source.noHeadings });
   if (problems.length > 0) throw new Error(`${version.id}: ${problems.join("; ")}`);
 
   return saveLawVersion(db, {
