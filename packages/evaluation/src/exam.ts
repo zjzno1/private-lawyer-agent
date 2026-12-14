@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import { z } from "zod";
 
 const Letter = z.enum(["A", "B", "C", "D"]);
+const ARTICLE_ID = /^[a-z0-9-]+:\d+$/;
 
 /** A multiple-choice question. One or several options may be correct. */
 export const ExamCaseSchema = z.object({
@@ -17,8 +18,13 @@ export const ExamCaseSchema = z.object({
   question: z.string().min(1),
   options: z.object({ A: z.string().min(1), B: z.string().min(1), C: z.string().min(1), D: z.string().min(1) }),
   answer: z.array(Letter).min(1),
-  /** Articles the correct answer rests on. */
-  expected: z.array(z.string().regex(/^[a-z0-9-]+:\d+$/)).min(1),
+  /**
+   * Articles the correct answer rests on. "a|b" accepts either: the agent picks the law in force when the
+   * events happened, so a question set in 2005 may be answered from the Contract Law instead of the Civil Code.
+   */
+  expected: z
+    .array(z.string().refine((entry) => entry.split("|").every((id) => ARTICLE_ID.test(id)), "Expected \"law-version:number\", alternatives separated by |"))
+    .min(1),
 });
 export type ExamCase = z.infer<typeof ExamCaseSchema>;
 
@@ -75,6 +81,11 @@ export interface ExamResult {
 
 export type Contestant = (testCase: ExamCase) => Promise<Omit<ExamResult, "id" | "seconds" | "outcome">>;
 
+/** Expected entries none of whose alternatives was retrieved. */
+export function missingArticles(expected: readonly string[], retrieved: readonly string[]): string[] {
+  return expected.filter((entry) => !entry.split("|").some((id) => retrieved.includes(id)));
+}
+
 export function judge(testCase: ExamCase, choice: string | undefined, missing: readonly string[] = []): Outcome {
   if (!choice) return "no_answer";
   if (choice === normalize(testCase.answer)) return "correct";
@@ -109,7 +120,7 @@ export function agentContestant(createFor: (asOf: string) => Agent, retriever: R
     for await (const event of createFor(testCase.asOf).run([{ role: "user", content: formatQuestion(testCase) }])) {
       if (event.type !== "answer") continue;
       const { answer, usage, evidenceIds } = event;
-      const missing = testCase.expected.filter((id) => !evidenceIds.includes(id));
+      const missing = missingArticles(testCase.expected, evidenceIds);
       const costUsd = usage.estimatedCostUsd;
       if (answer.kind !== "research") {
         const text = answer.kind === "notice" ? answer.text : answer.questions.join("\n");

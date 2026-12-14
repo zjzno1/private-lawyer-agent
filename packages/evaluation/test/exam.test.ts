@@ -11,6 +11,7 @@ import {
   closedBookContestant,
   formatQuestion,
   judge,
+  missingArticles,
   parseChoice,
   readExamCases,
   runExam,
@@ -88,6 +89,19 @@ describe("judge", () => {
   });
 });
 
+describe("missingArticles", () => {
+  it("accepts any one of the alternatives separated by |", () => {
+    const expected = ["civil-code-2020:564|contract-law-1999:95", "civil-code-2020:565"];
+    expect(missingArticles(expected, ["contract-law-1999:95", "civil-code-2020:565"])).toEqual([]);
+    expect(missingArticles(expected, ["civil-code-2020:564", "contract-law-1999:95"])).toEqual(["civil-code-2020:565"]);
+    expect(missingArticles(expected, [])).toEqual(expected);
+  });
+
+  it("does not match a prefix of another article", () => {
+    expect(missingArticles(["civil-code-2020:56"], ["civil-code-2020:564"])).toEqual(["civil-code-2020:56"]);
+  });
+});
+
 it("formatQuestion shows every option but not the answer", () => {
   const text = formatQuestion({ ...testCase, answer: ["D"] });
   expect(text).toContain("B: 没有上限");
@@ -113,6 +127,12 @@ describe("agentContestant", () => {
     const result = await ask({ answer: research("上限为百分之二十。应选：AC"), evidenceIds: [] });
     expect(result).toMatchObject({ choice: "AC", quotes: { total: 1, exact: 1 }, missing: ["civil-code-2020:586"], costUsd: 0.001 });
     expect((await ask({ answer: research("应选：AC"), evidenceIds: ["civil-code-2020:586"] })).missing).toEqual([]);
+  });
+
+  it("counts the old law in force at the time as found", async () => {
+    const oldCase = { ...testCase, expected: ["civil-code-2020:586|guarantee-law-1995:90"] };
+    const result = await agentContestant(agentSaying({ answer: research("应选：B"), evidenceIds: ["guarantee-law-1995:90"] }), retriever)(oldCase);
+    expect(result.missing).toEqual([]);
   });
 
   it("counts asking back or declining as no answer", async () => {
@@ -195,6 +215,9 @@ describe("readExamCases", () => {
     await expect(load({ ...testCase, answer: [] })).rejects.toThrow();
     await expect(load({ ...testCase, answer: ["E"] })).rejects.toThrow();
     await expect(load({ ...testCase, options: { A: "甲" } })).rejects.toThrow();
+    expect(await load({ ...testCase, expected: ["civil-code-2020:586|guarantee-law-1995:90"] })).toHaveLength(1);
+    await expect(load({ ...testCase, expected: ["civil-code-2020:586|"] })).rejects.toThrow("alternatives");
+    await expect(load({ ...testCase, expected: ["民法典586"] })).rejects.toThrow();
   });
 });
 
