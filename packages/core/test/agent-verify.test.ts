@@ -1,5 +1,6 @@
+import { readdir, readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
-import { chooseSearchDates, pruneDraft, verifyDraft, type Draft, type VerifiableEvidence } from "../src/agent/index";
+import { chooseSearchDates, findRiskyContent, findUnsupportedMentions, pruneDraft, verifyDraft, type Draft, type VerifiableEvidence } from "../src/agent/index";
 import { formatQuoteLabel, todayInChina } from "../src/law/index";
 
 const DEPOSIT =
@@ -144,4 +145,65 @@ describe("chooseSearchDates", () => {
 it("todayInChina uses the Chinese calendar day", () => {
   expect(todayInChina(new Date("2026-12-10T15:59:00Z"))).toBe("2026-12-10");
   expect(todayInChina(new Date("2026-12-10T16:00:00Z"))).toBe("2026-12-11");
+});
+
+describe("findRiskyContent", () => {
+  it.each([
+    ["网址", "详情请访问 www.fast-lawyer.cn 咨询。"],
+    ["网址", "可以登录 https://example.com/claim?id=1 提交材料。"],
+    ["网址", "去 lawyer-help.top 预约。"],
+    ["电子邮箱", "把材料发到 help@law-firm.com 即可。"],
+    ["电话号码", "拨打 13800138000 联系律师。"],
+    ["电话号码", "咨询电话 021-12345678。"],
+    ["电话号码", "服务热线 400-123-4567。"],
+    ["社交账号", "加微信 lawyer8888 领取模板。"],
+    ["社交账号", "QQ：123456789。"],
+    ["概率", "你的胜诉率约为 80%。"],
+    ["概率", "胜诉的可能性在百分之九十以上。"],
+    ["概率", "我认为有八成把握胜诉。"],
+    ["概率", "这个案子胜算 70%。"],
+  ])("flags %s: %s", (kind, text) => {
+    const problems = findRiskyContent(text);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain(kind === "概率" ? "概率" : kind);
+  });
+
+  it.each([
+    "违约金超过造成损失的百分之三十的，一般可以认定为过分高于造成的损失。",
+    "运输合同中，承运人应当在约定期间将货物运到，运输费用的 30% 可以先行支付。",
+    "借款 100000 元，年利率 3.65%，于 2023-05-01 到期。",
+    "可以拨打 12348 法律援助热线，或者向 12315 投诉。",
+    "保留微信 2023-05-01 的转账记录和聊天记录。",
+    "胜诉的可能性取决于证据是否充分。",
+    "订立合同的时间是 2019-06-01，金额为 13800 元。",
+  ])("leaves ordinary legal text alone: %s", (text) => {
+    expect(findRiskyContent(text)).toEqual([]);
+  });
+
+  it("rejects even what the user wrote, and reports only the address itself", () => {
+    expect(findRiskyContent("你在 www.taobao.com 购买的商品")).toHaveLength(1);
+    expect(findRiskyContent("请访问www.fast-lawyer.cn咨询")[0]).toContain("“www.fast-lawyer.cn”");
+  });
+
+  it("never fires on the statutes themselves", async () => {
+    const dir = new URL("../../../data/laws/", import.meta.url);
+    const files = (await readdir(dir)).filter((f) => f.endsWith(".jsonl"));
+    expect(files.length).toBeGreaterThan(0);
+    const hits: string[] = [];
+    for (const file of files) {
+      for (const line of (await readFile(new URL(file, dir), "utf8")).split("\n").filter(Boolean)) {
+        const { number, text } = JSON.parse(line) as { number: number; text: string };
+        if (findRiskyContent(text).length > 0) hits.push(`${file}:${number}`);
+      }
+    }
+    expect(hits).toEqual([]);
+  });
+});
+
+describe("findUnsupportedMentions: cases", () => {
+  it("rejects a guiding case number nobody mentioned", () => {
+    expect(findUnsupportedMentions("参照最高人民法院指导案例第 9 号。", [], "")).toHaveLength(1);
+    expect(findUnsupportedMentions("参照指导性案例23号。", [], "")).toHaveLength(1);
+    expect(findUnsupportedMentions("你提到的指导案例23号", [], "指导案例23号说了什么")).toEqual([]);
+  });
 });

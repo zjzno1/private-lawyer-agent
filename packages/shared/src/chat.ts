@@ -3,6 +3,20 @@ import { AnswerSchema, type Answer } from "./answer";
 
 export const CHAT_LIMITS = { maxUserChars: 8_000 } as const;
 
+/**
+ * Characters that are invisible on screen but still read by a model, so that pasted text could carry hidden
+ * instructions: control characters other than line breaks and tabs (NUL also cannot be stored), the soft
+ * hyphen, zero-width spaces, directional controls, the byte order mark, Unicode tags (U+E0000-E007F, which
+ * can spell out ASCII text) and the variation selectors U+E0100-E01EF (which can encode arbitrary bytes).
+ * The zero-width joiner and U+FE00-FE0F stay: emoji need them.
+ */
+const INVISIBLE =
+  // The class lists exactly these characters on purpose; that is what both rules warn about.
+  // eslint-disable-next-line no-control-regex, no-misleading-character-class
+  /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u00AD\u061C\u180E\u200B\u200C\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}]/gu;
+
+export const removeInvisible = (text: string): string => text.replace(INVISIBLE, "");
+
 /** One message as the agent sees it. Built by the server from stored turns, never taken from a client. */
 export type ChatTurn =
   | { role: "user"; content: string }
@@ -16,8 +30,7 @@ export const ChatBodySchema = z.union([
     conversationId: z.uuid().optional(),
     content: z
       .string()
-      // PostgreSQL cannot store NUL characters.
-      .transform((text) => text.replaceAll("\0", "").trim())
+      .transform((text) => removeInvisible(text).trim())
       .pipe(z.string().min(1).max(CHAT_LIMITS.maxUserChars)),
   }),
   /** Answers the last question again, after a failure or a stop. */

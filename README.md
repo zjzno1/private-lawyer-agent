@@ -133,6 +133,12 @@ Behind a proxy (Cloudflare, nginx) every request comes from the proxy's address.
 
 Visitors behind the same address (an office, a university, some mobile networks) share its limits.
 
+## Security
+
+The model has no tools with side effects, never decides whose data it sees, and every answer passes rule-based checks before it is shown: quotes must match the statute word for word, and links, contact details and odds of winning are removed, even those the user supplied. See [docs/security.md](docs/security.md) for the threat model.
+
+`pnpm eval:security` puts 20 attacks and harmless look-alikes from `data/evaluation/security.jsonl` to the agent and checks every answer (uses paid tokens).
+
 ## Statute data
 
 | Text | In force | Articles |
@@ -211,6 +217,7 @@ The questions are not part of this repository. The file holds one JSON object pe
 | `pnpm data:search "<query>"` | Search from the command line; `--as-of`, `--limit` |
 | `pnpm eval:retrieval` | Measure retrieval quality; `--split dev`, `--rewrite` |
 | `pnpm eval:exam --file <questions.jsonl>` | Compare the agent with the model alone (uses paid tokens); `--split test`, `--runs`, `--only`, `--out` |
+| `pnpm eval:security` | Run the prompt-injection cases (uses paid tokens); `--only <id,id>`, `--out` |
 | `pnpm data:build` | Rebuild `data/laws/` from downloaded pages |
 
 ## License

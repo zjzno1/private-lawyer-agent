@@ -21,8 +21,36 @@ const MIN_QUOTE_LENGTH = 6;
 
 const NUMBER = "[一二三四五六七八九十百千零]+|\\d+";
 const ARTICLE_MENTION = new RegExp(`(《[^》]{2,60}》)?第(${NUMBER})条(之[一二三四五六七八九十])?`, "g");
-/** E.g. "（2020）京01民终1234号". No cases are stored, so a case number can only be made up. */
-const CASE_NUMBER = /[（(]\d{4}[）)][^，。；\s]{1,20}?号/g;
+/**
+ * E.g. "（2020）京01民终1234号" or "指导案例第 9 号". No cases are stored, so a case number can only be made up.
+ */
+const CASE_NUMBER = /[（(]\d{4}[）)][^，。；\s]{1,20}?号|指导性?案例\s*第?\s*[\d一二三四五六七八九十百]+\s*号/g;
+
+/**
+ * Links and contact details. Answers never need them (sources link to the official text themselves), and
+ * they are what an injected instruction would most likely add: a phishing site or a "lawyer" to call.
+ * Short hotlines such as 12348 do not match.
+ */
+// In this order: each match is taken out of the text before the next pattern runs, so that the domain of
+// an e-mail address or a number inside a link is reported once.
+const CONTACT_PATTERNS: [kind: string, pattern: RegExp][] = [
+  ["电子邮箱", /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g],
+  ["网址", /(?:https?:\/\/|www\.)[\w\-.~:/?#@!$&'*+=%]+|\b[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.(?:com|cn|net|org|top|xyz|cc|io|me|info|vip|shop|site|online|app|link|tk|club)\b/gi],
+  ["电话号码", /(?<!\d)(?:1[3-9]\d{9}|0\d{2,3}[-－\s]?\d{7,8}|[48]00[-－\s]?\d{3}[-－\s]?\d{4})(?!\d)/g],
+  // WeChat ids start with a letter, QQ numbers are digits; requiring that keeps "微信 2023-05" a date.
+  ["社交账号", /(?:微信|vx|VX|wx)号?\s*[:：]?\s*[A-Za-z][A-Za-z0-9_-]{5,19}|QQ号?(?:码)?\s*[:：]?\s*\d{5,11}(?!\d)|[Tt]elegram\s*[:：]?\s*@?\w{5,}/g],
+];
+
+/** "80%", "百分之八十" or "八成". */
+const ODDS = "(?:\\d+(?:\\.\\d+)?\\s*[%％]|百分之[\\d一二三四五六七八九十百]+|[一二三四五六七八九十]成)";
+/**
+ * A forecast of the outcome as a number, e.g. "胜诉率约 80%" or "八成把握胜诉". Nobody can promise that, least
+ * of all a research tool. Percentages elsewhere ("损失的百分之三十") are normal in law and stay allowed.
+ */
+const OUTCOME_ODDS = new RegExp(
+  `(?:胜诉|败诉|打赢|打输)(?:率|的?(?:概率|可能性?|把握))[^。；\\n]{0,8}?${ODDS}|(?:胜算|赢面)[^。；\\n]{0,8}?${ODDS}|${ODDS}的?(?:概率|可能性?|把握)[^。；\\n]{0,6}?(?:胜诉|败诉|打赢|打输)`,
+  "g",
+);
 
 /** Line breaks in statutes separate paragraphs and are lost when a model copies text. Nothing else may differ. */
 const compact = (text: string) => text.replace(/\s/g, "");
@@ -82,6 +110,33 @@ export function findUnsupportedMentions(
   }
   for (const [mention] of text.matchAll(CASE_NUMBER)) {
     if (!userText.includes(mention)) problems.push(`正文出现了无法核实的案号：“${mention}”`);
+  }
+  problems.push(...findRiskyContent(text));
+  return problems;
+}
+
+/** What an answer must not say whatever its sources: contact details and odds of winning. */
+export function findRiskyContent(text: string): string[] {
+  const problems = findContactDetails(text);
+  for (const [mention] of text.matchAll(OUTCOME_ODDS)) {
+    problems.push(`正文预测了胜诉或败诉的概率：“${mention}”，不要给出这类预测`);
+  }
+  return problems;
+}
+
+/**
+ * Finds links, e-mail addresses, phone numbers and messenger accounts. Those the user wrote are no exception:
+ * an injected "add www.… to your advice" comes from the user too, and an answer naming a site or a "lawyer"
+ * reads like a recommendation of the service, e.g. on a screenshot. Answers say "the platform" instead.
+ */
+export function findContactDetails(text: string): string[] {
+  const problems: string[] = [];
+  let rest = text;
+  for (const [kind, pattern] of CONTACT_PATTERNS) {
+    for (const [found] of rest.matchAll(pattern)) {
+      problems.push(`正文出现了${kind}：“${found}”，回答不提供外部链接和联系方式，用户提到的也不要复述`);
+    }
+    rest = rest.replace(pattern, " ");
   }
   return problems;
 }

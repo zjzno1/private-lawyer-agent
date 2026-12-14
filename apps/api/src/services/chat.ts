@@ -7,6 +7,12 @@ import { describeError } from "./log";
 
 /** Questions, with their answers, that the model sees. Older ones are dropped to keep prompts short. */
 const MAX_HISTORY_TURNS = 10;
+/**
+ * Characters of earlier turns the model sees, about 8,000 tokens. Every turn may hold 8,000 characters, so
+ * without this a visitor could make each of the several model calls of an answer read 80,000 characters
+ * for the price of one counted question.
+ */
+const MAX_HISTORY_CHARS = 12_000;
 
 export interface ChatService {
   /** Never throws: failures are reported as a final `error` event. */
@@ -86,12 +92,24 @@ export function createChatService(agent: Agent | null, store: ConversationStore)
   };
 }
 
-/** The conversation as the model sees it. Questions that were never answered stay, as they may hold facts. */
-function toHistory(turns: OpenTurn["turns"]): ChatTurn[] {
-  return turns.slice(-MAX_HISTORY_TURNS).flatMap(({ question, answer }): ChatTurn[] => [
-    { role: "user", content: question },
-    ...(answer ? [{ role: "assistant" as const, content: answerToText(answer), kind: answer.kind }] : []),
-  ]);
+/**
+ * The conversation as the model sees it, newest last. Questions that were never answered stay, as they may
+ * hold facts. The current question is always included; earlier turns only while they fit the budget.
+ */
+export function toHistory(turns: OpenTurn["turns"]): ChatTurn[] {
+  const kept: ChatTurn[][] = [];
+  let budget = MAX_HISTORY_CHARS;
+  for (const [i, { question, answer }] of turns.slice(-MAX_HISTORY_TURNS).reverse().entries()) {
+    const turn: ChatTurn[] = [
+      { role: "user", content: question },
+      ...(answer ? [{ role: "assistant" as const, content: answerToText(answer), kind: answer.kind }] : []),
+    ];
+    const size = turn.reduce((n, t) => n + t.content.length, 0);
+    if (i > 0 && size > budget) break;
+    budget -= size;
+    kept.unshift(turn);
+  }
+  return kept.flat();
 }
 
 /** Step names only: the search queries of a step are derived from the user's question. */

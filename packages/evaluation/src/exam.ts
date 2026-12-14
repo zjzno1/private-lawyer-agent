@@ -170,7 +170,7 @@ export function closedBookContestant(llm: LLMProvider, retriever: Retriever): Co
 }
 
 /** Every further request would fail too, and the score would measure the account instead of the contestant. */
-const isAccountProblem = (error: unknown) =>
+export const isAccountProblem = (error: unknown): boolean =>
   error instanceof LLMError && (error.code === "insufficient_balance" || error.code === "auth");
 
 /**

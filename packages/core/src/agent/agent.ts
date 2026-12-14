@@ -126,12 +126,15 @@ export function createAgent(options: AgentOptions): Agent {
     const today = options.today();
     const { data, usage } = await planResearch(llm, turns, today, config.signal);
 
-    if (data.route === "clarify") return { usage, answer: { kind: "clarification", questions: data.questions } };
-    if (data.route === "reply") {
-      // This text skips retrieval, so it must not contain anything that would need a source.
-      const safe = findUnsupportedMentions(data.text, [], "").length === 0;
-      return { usage, answer: { kind: "notice", text: safe ? data.text : OUT_OF_SCOPE } };
+    // These texts skip retrieval and verification, so they must not contain anything that would need a
+    // source, nor links or contact details. A failed text is replaced, not revised: it is short anyway.
+    const userText = userTextOf(turns);
+    const clean = (text: string) => findUnsupportedMentions(text, [], userText).length === 0;
+    if (data.route === "clarify") {
+      const questions = data.questions.every(clean) ? data.questions : [GENERIC_QUESTION];
+      return { usage, answer: { kind: "clarification", questions } };
     }
+    if (data.route === "reply") return { usage, answer: { kind: "notice", text: clean(data.text) ? data.text : OUT_OF_SCOPE } };
     const { asOf, caveat } = chooseSearchDates(data.contractDate, data.eventDate, today);
     // The user's own words stay in the search: a rewrite may drop details or an article they named.
     const original = turns.at(-1)!.content.slice(0, 500);
@@ -231,6 +234,7 @@ export function createAgent(options: AgentOptions): Agent {
 }
 
 const OUT_OF_SCOPE = "本系统只处理合同等民事法律问题，无法回答这个问题。";
+const GENERIC_QUESTION = "请具体说明发生了什么事、什么时候发生的，以及你希望得到什么结果。";
 
 function research(asOf: string[], conclusion: string, caveats: string[]): ResearchAnswer {
   return { kind: "research", asOf, conclusion, points: [], suggestions: [], caveats, sources: [] };
