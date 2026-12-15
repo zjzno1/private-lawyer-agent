@@ -1,0 +1,17 @@
+{
+  "name": "@pla/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "tsx --env-file-if-exists=../../.env src/index.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "smoke": "tsx scripts/smoke.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@pla/core": "workspace:*",
+    "@pla/db": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}

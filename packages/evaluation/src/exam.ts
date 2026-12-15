@@ -1,6 +1,6 @@
 import { ANSWER_BUDGET, RunTrace, type Agent, type AgentEvent } from "@pla/core/agent";
 import { LLMError, structuredOutput, type LLMProvider } from "@pla/core/llm";
-import type { Retriever } from "@pla/core/retrieval";
+import { verifyQuote, type Retriever } from "@pla/core/retrieval";
 import type { NodeSpan } from "@pla/shared";
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
@@ -96,7 +96,6 @@ export function judge(testCase: ExamCase, choice: string | undefined, missing: r
 }
 
 const NO_QUOTES: QuoteCheck = { total: 0, exact: 0, altered: 0, unknown: 0 };
-const withoutSpace = (text: string) => text.replace(/\s/g, "");
 
 export interface Quote {
   /** For example "民法典第五百八十五条". */
@@ -107,13 +106,7 @@ export interface Quote {
 /** Looks up every named article again, so that the result does not rely on the contestant's own sources. */
 export async function checkQuotes(quotes: readonly Quote[], retriever: Retriever, asOf: string): Promise<QuoteCheck> {
   const check = { ...NO_QUOTES, total: quotes.length };
-  for (const { label, quote } of quotes) {
-    const { evidence } = await retriever.search({ query: label, asOf, limit: 5 });
-    const cited = evidence.filter((e) => e.match.cited);
-    if (cited.length === 0) check.unknown++;
-    else if (quote.trim() && cited.some((e) => withoutSpace(e.text).includes(withoutSpace(quote)))) check.exact++;
-    else check.altered++;
-  }
+  for (const { label, quote } of quotes) check[(await verifyQuote(retriever, { citation: label, quote, asOf })).verdict]++;
   return check;
 }
 

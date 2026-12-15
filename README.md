@@ -24,6 +24,7 @@ The first release focuses on **Chinese civil law (the Civil Code and its contrac
 apps/
   api/            HTTP API (routes → services → packages)
   web/            Next.js frontend; talks to the API over HTTP only
+  mcp/            MCP server (stdio) exposing the statute search to other AI applications
 packages/
   shared/         Zod schemas and types shared by API and web
   core/           Configuration and domain logic (LLM, retrieval, agent)
@@ -118,6 +119,33 @@ The history given to the model (the last ten questions) comes from the database,
 While a question is being answered, the agent's state is saved after every step (LangGraph checkpoints in the tables `checkpoints`, `checkpoint_blobs` and `checkpoint_writes`, created by `pnpm db:migrate`). If the answer fails half-way, for example on a timeout or a restart, answering again with `retry` goes on from the last finished step instead of paying for the earlier ones again. The saved state includes the question and the retrieved articles; it is deleted as soon as the answer is stored, and a daily clean-up removes what is left for answered or deleted questions. A different agent version starts over.
 
 A conversation is deleted once it has had no new question for `CONVERSATION_RETENTION_DAYS` (90 by default). The texts are stored unencrypted, so restrict access to the database and its backups.
+
+## MCP server
+
+`apps/mcp` makes the statute database available to MCP clients such as Claude Desktop, Cursor or Cline. It runs as a child process of the client over stdio and needs only the database and the embedding service, no LLM key.
+
+| Tool | Input | Returns |
+|---|---|---|
+| `search_laws` | `query`, `as_of?`, `limit?` (1–10) | The most relevant articles, full text, with the dates each version was in force |
+| `get_article` | `citation` such as `民法典第586条`, `as_of?` | One article in the version that applied on that day, or `found: false` |
+| `verify_quote` | `citation`, `quote`, `as_of?` | `exact`, `altered` or `unknown` |
+
+`as_of` defaults to today in China. All tools are read-only. Errors are returned to the client as tool errors without internal details; logs go to stderr, because stdout carries the protocol.
+
+Client configuration (absolute path to this repository):
+
+```json
+{
+  "mcpServers": {
+    "private-lawyer-agent": {
+      "command": "pnpm",
+      "args": ["--silent", "--dir", "/path/to/private-lawyer-agent/apps/mcp", "start"]
+    }
+  }
+}
+```
+
+`pnpm --filter @pla/mcp smoke` starts the server the same way and calls each tool once. For interactive debugging use `npx @modelcontextprotocol/inspector pnpm --silent --dir apps/mcp start`.
 
 ## Rate limits
 
@@ -234,6 +262,8 @@ The questions are not part of this repository. The file holds one JSON object pe
 | `pnpm data:import` | Apply migrations and load `data/laws/` |
 | `pnpm data:index` | Index new and changed articles (needs Ollama) |
 | `pnpm agent:ask "<question>"` | Run the agent from the command line (uses paid tokens) |
+| `pnpm --filter @pla/mcp start` | Run the MCP server on stdio |
+| `pnpm --filter @pla/mcp smoke` | Call every MCP tool once against the local database |
 | `pnpm data:search "<query>"` | Search from the command line; `--as-of`, `--limit` |
 | `pnpm eval:retrieval` | Measure retrieval quality; `--split dev`, `--rewrite` |
 | `pnpm eval:exam --file <questions.jsonl>` | Compare the agent with the model alone (uses paid tokens); `--split test`, `--runs`, `--only`, `--out` |

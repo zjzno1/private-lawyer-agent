@@ -42,6 +42,13 @@ module.exports = {
       to: { path: "^apps/" },
     },
     {
+      name: "apps-are-independent",
+      severity: "error",
+      comment: "An application must not reach into another one. Shared code belongs in a package.",
+      from: { path: "^apps/([^/]+)/" },
+      to: { path: "^apps/", pathNot: "^apps/$1/" },
+    },
+    {
       name: "evaluation-is-offline-only",
       severity: "error",
       comment: "packages/evaluation measures quality from the outside. Runtime code must not depend on it.",

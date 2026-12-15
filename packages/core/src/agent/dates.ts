@@ -1,3 +1,5 @@
+import { isCalendarDate } from "../law/index";
+
 /** From this day the Civil Code applies and the Contract Law does not. */
 const CIVIL_CODE_FROM = "2021-01-01";
 
@@ -5,9 +7,7 @@ const CIVIL_CODE_FROM = "2021-01-01";
 export function toDay(stated: string | null): string | undefined {
   if (!stated) return undefined;
   const day = `${stated}-01-01`.slice(0, 10);
-  const parsed = new Date(`${day}T00:00:00Z`);
-  // Date accepts "2019-02-30" and rolls over to March, so compare with the input.
-  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(day) ? day : undefined;
+  return isCalendarDate(day) ? day : undefined;
 }
 
 export interface SearchDates {
