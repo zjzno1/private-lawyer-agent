@@ -102,12 +102,14 @@ export class OpenAICompatibleProvider implements LLMProvider {
     const body = this.buildBody(req);
     const startedAt = Date.now();
 
+    const timeoutMs = req.timeoutMs ?? this.options.timeoutMs;
+
     for (let attempt = 0; ; attempt++) {
-      const guard = new AttemptGuard(this.options.timeoutMs, req.signal);
+      const guard = new AttemptGuard(timeoutMs, req.signal);
       try {
         const res = await this.client.chat.completions.create(
           { ...body, stream: false } as ChatCompletionCreateParamsNonStreaming,
-          { signal: guard.signal },
+          { signal: guard.signal, timeout: timeoutMs },
         );
         const choice = res.choices[0];
         if (!choice) throw new LLMError("provider", "LLM returned no choices");
@@ -129,11 +131,13 @@ export class OpenAICompatibleProvider implements LLMProvider {
     const body = this.buildBody(req);
     const startedAt = Date.now();
 
+    const timeoutMs = req.timeoutMs ?? this.options.timeoutMs;
+
     for (let attempt = 0; ; attempt++) {
-      const guard = new AttemptGuard(this.options.timeoutMs, req.signal);
+      const guard = new AttemptGuard(timeoutMs, req.signal);
       let emitted = false;
       try {
-        for await (const chunk of this.streamOnce(body, guard, startedAt, attempt + 1)) {
+        for await (const chunk of this.streamOnce(body, guard, timeoutMs, startedAt, attempt + 1)) {
           emitted = true;
           yield chunk;
         }
@@ -152,12 +156,13 @@ export class OpenAICompatibleProvider implements LLMProvider {
   private async *streamOnce(
     body: RequestBody,
     guard: AttemptGuard,
+    timeoutMs: number,
     startedAt: number,
     attempts: number,
   ): AsyncGenerator<ChatChunk> {
     const events = (await this.client.chat.completions.create(
       { ...body, stream: true, stream_options: { include_usage: true } } as never,
-      { signal: guard.signal },
+      { signal: guard.signal, timeout: timeoutMs },
     )) as unknown as AsyncIterable<ChatCompletionChunk>;
 
     let thinkingReported = false;

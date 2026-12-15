@@ -165,6 +165,16 @@ describe("chat", () => {
     await expect(provider.chat(ask)).rejects.toMatchObject({ code: "timeout" });
   });
 
+  it("lets one request wait longer than the default, for a long reasoning answer", async () => {
+    const slow: Handler = async (res, req) => {
+      await sleep(300);
+      await completion("{}")(res, req);
+    };
+    const { provider } = await setup([slow, slow], { timeoutMs: 150, maxRetries: 0 });
+    await expect(provider.chat(ask)).rejects.toMatchObject({ code: "timeout" });
+    await expect(provider.chat({ ...ask, timeoutMs: 1_000 })).resolves.toMatchObject({ text: "{}" });
+  });
+
   it("reports an unreachable endpoint as a network error", async () => {
     const { provider } = await setup([], { baseURL: "http://127.0.0.1:1", maxRetries: 0 });
     await expect(provider.chat(ask)).rejects.toMatchObject({ code: "network" });

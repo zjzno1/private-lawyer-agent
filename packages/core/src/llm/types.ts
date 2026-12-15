@@ -17,6 +17,11 @@ export interface ChatRequest {
   /** Ignored by some vendors while thinking is enabled. */
   temperature?: number;
   maxTokens?: number;
+  /**
+   * How long one attempt may take, overriding the provider's default. With thinking on, the time grows
+   * with the output, so a call allowed a long answer needs a longer limit.
+   */
+  timeoutMs?: number;
   /** Ask the vendor to emit a syntactically valid JSON object. Field names still need validation. */
   json?: boolean;
   /** Aborting stops the upstream request, so no further tokens are generated or billed. */

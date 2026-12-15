@@ -78,6 +78,8 @@ describe("agent", () => {
     // The user's own words are searched along with the rewritten query.
     expect(retriever.search.mock.calls.map(([r]) => r.query)).toEqual(["定金最多多少？", "定金 数额 上限"]);
     expect(llm.requests.map((r) => [r.tier ?? "main", r.thinking ?? "off"])).toEqual([["fast", "off"], ["main", "low"]]);
+    // Long reasoning needs room in both the output and the time limit, or it is cut off or timed out.
+    expect(llm.requests[1]).toMatchObject({ maxTokens: 12_000, timeoutMs: 120_000 });
     expect(outputTokens).toBe(plan().length + draft().length);
   });
 
