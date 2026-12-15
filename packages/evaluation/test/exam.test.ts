@@ -143,7 +143,7 @@ describe("agentContestant", () => {
   it("keeps the time and cost of each step", async () => {
     const traced = (): Agent => ({
       version: "test",
-      async *run(_turns, _signal, trace) {
+      async *run(_turns, { trace } = {}) {
         trace?.begin("analyze").end();
         yield { type: "answer", usage, answer: research("应选：AC"), evidenceIds: [] };
       },
@@ -156,7 +156,7 @@ describe("agentContestant", () => {
     const stuck = (): Agent => ({
       version: "test",
       // eslint-disable-next-line require-yield
-      async *run(_turns, _signal, trace) {
+      async *run(_turns, { trace } = {}) {
         trace?.begin("analyze").end(new Error("late"));
         throw new Error("No answer within 180000 ms");
       },

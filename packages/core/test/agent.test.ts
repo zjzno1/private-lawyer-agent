@@ -1,4 +1,5 @@
 import { AnswerSchema, type Answer, type ChatTurn, type ResearchAnswer, type Step } from "@pla/shared";
+import { MemorySaver } from "@langchain/langgraph";
 import { describe, expect, it, vi } from "vitest";
 import { AgentTimeoutError, createAgent, RunTrace, type AgentOptions } from "../src/agent/index";
 import { FakeProvider, LLMError, type FakeReply } from "../src/llm/index";
@@ -53,7 +54,7 @@ async function run(
   const steps: Step[] = [];
   let answer: Answer | undefined;
   let outputTokens = 0;
-  for await (const event of agent.run(turns, signal)) {
+  for await (const event of agent.run(turns, { signal })) {
     if (event.type === "step") steps.push(event.step);
     else {
       answer = AnswerSchema.parse(event.answer);
@@ -232,7 +233,7 @@ describe("agent trace", () => {
     const agent = createAgent({ llm: new FakeProvider(replies), ...options });
     let failure: unknown;
     try {
-      for await (const _ of agent.run(turns, undefined, trace));
+      for await (const _ of agent.run(turns, { trace }));
     } catch (err) {
       failure = err;
     }
@@ -291,5 +292,65 @@ describe("agent trace", () => {
     expect(a.version).toMatch(/^[0-9a-f]{12}$/);
     expect(createAgent({ llm, ...options }).version).toBe(a.version);
     expect(createAgent({ llm, ...options, maxRevisions: 1 }).version).not.toBe(a.version);
+  });
+});
+
+describe("resuming a failed run", () => {
+  const turns: ChatTurn[] = [{ role: "user", content: "定金最多多少？" }];
+  const base = { maxRevisions: 2, maxSteps: 24, maxRunMs: 5_000, today: () => "2026-12-11" };
+
+  async function attempt(agent: ReturnType<typeof createAgent>, threadId?: string, asked: ChatTurn[] = turns) {
+    const names: string[] = [];
+    try {
+      for await (const event of agent.run(asked, { threadId })) {
+        if (event.type === "step") names.push(event.step.name);
+        else return { names, answer: event.answer };
+      }
+    } catch (failure) {
+      return { names, failure };
+    }
+    return { names };
+  }
+
+  it("goes on from the last finished step instead of paying for it again", async () => {
+    const checkpointer = new MemorySaver();
+    const retriever = fakeRetriever();
+    const llm = new FakeProvider([plan(), new LLMError("timeout", "slow"), draft()]);
+    const agent = createAgent({ ...base, llm, retriever, checkpointer });
+
+    const first = await attempt(agent, "c1:1");
+    expect(first.failure).toBeInstanceOf(LLMError);
+    const searches = retriever.search.mock.calls.length;
+    const second = await attempt(agent, "c1:1");
+    expect(second.answer?.kind).toBe("research");
+    // Only the failed step runs again: no second understanding, no second search.
+    expect(second.names).toEqual(["analyze", "verify"]);
+    expect(llm.requests).toHaveLength(3);
+    expect(retriever.search).toHaveBeenCalledTimes(searches);
+    // The saved state holds the user's words and is gone once the answer is out.
+    expect(await checkpointer.getTuple({ configurable: { thread_id: `c1:1@${agent.version}` } })).toBeUndefined();
+  });
+
+  it("starts over when the question or the agent is different", async () => {
+    const checkpointer = new MemorySaver();
+    const failing = createAgent({ ...base, llm: new FakeProvider([plan(), new LLMError("timeout", "slow")]), retriever: fakeRetriever(), checkpointer });
+    await attempt(failing, "c2:1");
+
+    const other = createAgent({ ...base, maxRevisions: 1, llm: new FakeProvider([plan(), draft()]), retriever: fakeRetriever(), checkpointer });
+    expect((await attempt(other, "c2:1")).names[0]).toBe("understand");
+
+    await attempt(failing, "c3:1");
+    const same = createAgent({ ...base, llm: new FakeProvider([plan(), draft()]), retriever: fakeRetriever(), checkpointer });
+    const changed = await attempt(same, "c3:1", [{ role: "user", content: "违约金呢？" }]);
+    expect(changed.names[0]).toBe("understand");
+  });
+
+  it("keeps nothing without a thread id", async () => {
+    const checkpointer = new MemorySaver();
+    const agent = createAgent({ ...base, llm: new FakeProvider([plan(), new LLMError("timeout", "slow")]), retriever: fakeRetriever(), checkpointer });
+    await attempt(agent);
+    const saved = [];
+    for await (const tuple of checkpointer.list({})) saved.push(tuple);
+    expect(saved).toHaveLength(0);
   });
 });

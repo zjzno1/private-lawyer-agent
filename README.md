@@ -115,6 +115,8 @@ There are no accounts. The browser creates a random token and sends it with ever
 
 The history given to the model (the last ten questions) comes from the database, not from the client. Stopping an answer or closing the page cancels the run and keeps the question.
 
+While a question is being answered, the agent's state is saved after every step (LangGraph checkpoints in the tables `checkpoints`, `checkpoint_blobs` and `checkpoint_writes`, created by `pnpm db:migrate`). If the answer fails half-way, for example on a timeout or a restart, answering again with `retry` goes on from the last finished step instead of paying for the earlier ones again. The saved state includes the question and the retrieved articles; it is deleted as soon as the answer is stored, and a daily clean-up removes what is left for answered or deleted questions. A different agent version starts over.
+
 A conversation is deleted once it has had no new question for `CONVERSATION_RETENTION_DAYS` (90 by default). The texts are stored unencrypted, so restrict access to the database and its backups.
 
 ## Rate limits

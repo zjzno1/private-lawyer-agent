@@ -72,7 +72,9 @@ export function createChatService(agent: Agent | null, store: ConversationStore,
       let outcome: RunOutcome = "aborted";
       let failure: string | null = null;
       try {
-        for await (const event of agent.run(toHistory(turn.turns), signal, trace)) {
+        // One thread per question: answering it again goes on from where the failed attempt stopped.
+        const threadId = `${turn.conversationId}:${turn.position}`;
+        for await (const event of agent.run(toHistory(turn.turns), { signal, trace, threadId })) {
           if (event.type === "step") {
             steps.push(event.step);
             yield event;

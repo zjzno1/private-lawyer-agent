@@ -123,7 +123,7 @@ export function agentContestant(createFor: (asOf: string) => Agent, retriever: R
     const trace = new RunTrace();
     const turns = [{ role: "user" as const, content: formatQuestion(testCase) }];
     try {
-      return await answerFrom(createFor(testCase.asOf).run(turns, undefined, trace), testCase, trace, retriever);
+      return await answerFrom(createFor(testCase.asOf).run(turns, { trace }), testCase, trace, retriever);
     } catch (error) {
       // A failed run keeps the steps it got through, so that a timeout can still be explained.
       if (error instanceof Error) Object.assign(error, { spans: trace.spans });

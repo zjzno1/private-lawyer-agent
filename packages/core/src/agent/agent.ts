@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { Annotation, END, START, StateGraph, type LangGraphRunnableConfig } from "@langchain/langgraph";
+import { Annotation, END, START, StateGraph, type BaseCheckpointSaver, type LangGraphRunnableConfig } from "@langchain/langgraph";
 import type { Answer, ChatTurn, NodeName, ResearchAnswer, SpanDetail, Step } from "@pla/shared";
 import { z } from "zod";
 import { formatArticleLabel, formatQuoteLabel } from "../law/index";
@@ -44,6 +44,23 @@ export interface AgentOptions {
   maxRunMs: number;
   /** Current date in China as "YYYY-MM-DD". */
   today: () => string;
+  /**
+   * Keeps the state after every step, so that a run that failed half-way can go on from the last finished
+   * step instead of paying for it again. Without it, every run starts from the beginning.
+   */
+  checkpointer?: BaseCheckpointSaver;
+}
+
+export interface RunOptions {
+  signal?: AbortSignal;
+  /** Records where the time and money went; it keeps the spans of a failed run too. */
+  trace?: RunTrace;
+  /**
+   * Identifies one question, the same on every attempt to answer it, without "@". With a checkpointer, an
+   * unfinished run of the same agent version under this id is resumed; its saved state is deleted once an
+   * answer is out. State is saved under "<threadId>@<version>".
+   */
+  threadId?: string;
 }
 
 export type AgentEvent =
@@ -63,11 +80,8 @@ export function planResearch(llm: LLMProvider, turns: ChatTurn[], today: string,
 }
 
 export interface Agent {
-  /**
-   * Yields progress and then exactly one answer. Throws on failure, cancellation or timeout.
-   * Pass a `trace` to record where the time and money went; it keeps the spans of a failed run too.
-   */
-  run(turns: ChatTurn[], signal?: AbortSignal, trace?: RunTrace): AsyncGenerator<AgentEvent>;
+  /** Yields progress and then exactly one answer. Throws on failure, cancellation or timeout. */
+  run(turns: ChatTurn[], options?: RunOptions): AsyncGenerator<AgentEvent>;
   /** Changes whenever the prompts, output schemas or limits change, so that runs can be compared by version. */
   readonly version: string;
 }
@@ -252,20 +266,34 @@ export function createAgent(options: AgentOptions): Agent {
     .addConditionalEdges("search", (s) => (s.answer ? END : "analyze"), [END, "analyze"])
     .addConditionalEdges("analyze", (s) => (s.pendingQueries.length > 0 ? "search" : "verify"), ["search", "verify"])
     .addConditionalEdges("verify", (s) => (s.answer ? END : "analyze"), [END, "analyze"])
-    .compile();
+    .compile({ checkpointer: options.checkpointer });
+
+  const version = agentVersion(options);
+  const { checkpointer } = options;
+
+  /** True if an unfinished run on the same conversation is saved under the id. */
+  const resumable = async (thread: string, turns: ChatTurn[]): Promise<boolean> => {
+    const saved = await graph.getState({ configurable: { thread_id: thread } });
+    return saved.next.length > 0 && JSON.stringify((saved.values as Partial<AgentState>).turns) === JSON.stringify(turns);
+  };
 
   return {
-    version: agentVersion(options),
-    async *run(turns, signal, trace) {
+    version,
+    async *run(turns, { signal, trace, threadId } = {}) {
       const timeout = AbortSignal.timeout(options.maxRunMs);
+      // The version is part of the id: another version may have other steps or another state, so it starts over.
+      const thread = checkpointer && threadId ? `${threadId}@${version}` : undefined;
       let state: AgentState | undefined;
       try {
+        const resume = thread ? await resumable(thread, turns) : false;
+        if (thread && !resume) await checkpointer!.deleteThread(thread);
         const stream = await graph.stream(
-          { turns },
+          // No input means: go on from the saved state.
+          resume ? null : { turns },
           {
             streamMode: ["custom", "values"],
             recursionLimit: options.maxSteps,
-            ...(trace ? { configurable: { [TRACE]: trace } } : {}),
+            configurable: { ...(trace ? { [TRACE]: trace } : {}), ...(thread ? { thread_id: thread } : {}) },
             signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
           },
         );
@@ -280,6 +308,8 @@ export function createAgent(options: AgentOptions): Agent {
         throw cause;
       }
       if (!state?.answer || !state.usage) throw new Error("Agent finished without an answer");
+      // The saved steps hold the user's words and are no longer needed. If this fails, a later sweep removes them.
+      if (thread) await checkpointer!.deleteThread(thread).catch(() => {});
       yield { type: "answer", answer: state.answer, usage: state.usage, evidenceIds: state.evidence.map((e) => e.id) };
     },
   };

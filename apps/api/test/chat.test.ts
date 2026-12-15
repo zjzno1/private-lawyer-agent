@@ -289,7 +289,7 @@ describe("POST /api/v1/chat", () => {
 
     const hanging: Agent = {
       version: "test",
-      async *run(_turns, signal) {
+      async *run(_turns, { signal } = {}) {
         yield STEP;
         await new Promise((_resolve, reject) => {
           if (signal?.aborted) reject(new Error("aborted"));
@@ -356,7 +356,7 @@ describe("POST /api/v1/chat", () => {
     let upstream: AbortSignal | undefined;
     const hanging: Agent = {
       version: "test",
-      async *run(_turns, signal) {
+      async *run(_turns, { signal } = {}) {
         upstream = signal;
         yield STEP;
         await new Promise((_, reject) => signal?.addEventListener("abort", () => reject(new Error("aborted"))));
@@ -385,7 +385,7 @@ describe("run records", () => {
   /** Makes one model call inside a span, like the real agent, then answers. */
   const tracing = (...rest: (AgentEvent | Error)[]): Agent => ({
     version: "v-test",
-    async *run(_turns, _signal, trace) {
+    async *run(_turns, { trace } = {}) {
       const span = trace!.begin("understand");
       await span.llm(new FakeProvider(["{}"])).chat({ messages: [], tier: "fast" });
       span.end();
@@ -434,7 +434,7 @@ describe("run records", () => {
     const { runs, log } = recorder();
     const hanging: Agent = {
       version: "v-test",
-      async *run(_turns, signal) {
+      async *run(_turns, { signal } = {}) {
         yield STEP;
         await new Promise((_, reject) => {
           // The client may have left before this point.

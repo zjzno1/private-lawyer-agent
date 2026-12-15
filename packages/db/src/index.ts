@@ -1,3 +1,4 @@
+export { createCheckpointer, removeStaleCheckpoints, setupCheckpointer } from "./checkpoints";
 export { createArticleStore, listUnindexed, saveArticleIndex, type ArticleIndexInput } from "./article-store";
 export { createDatabase, migrateDatabase, type Database } from "./client";
 export { createConversationStore, type ConversationStore, type OpenTurn } from "./conversations";

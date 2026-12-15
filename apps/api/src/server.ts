@@ -6,12 +6,14 @@ import { createLLMProvider } from "@pla/core/llm";
 import { createEmbedderFromEnv, createRetriever } from "@pla/core/retrieval";
 import {
   createArticleStore,
+  createCheckpointer,
   createConversationStore,
   createDatabase,
   createPool,
   createRateLimitStore,
   createRunStore,
   pingDatabase,
+  removeStaleCheckpoints,
 } from "@pla/db";
 import pkg from "../package.json" with { type: "json" };
 import { createApp } from "./app";
@@ -46,6 +48,7 @@ const agent = env.LLM_API_KEY
       maxSteps: env.AGENT_MAX_STEPS,
       maxRunMs: env.AGENT_MAX_RUN_SECONDS * 1000,
       today: todayInChina,
+      checkpointer: createCheckpointer(pool),
     })
   : null;
 if (!agent) console.warn("[api] LLM_API_KEY is not set; chat requests will return llm_not_configured");
@@ -71,6 +74,8 @@ async function cleanUp(): Promise<void> {
     await rateLimiter.removeOld();
     const oldRuns = await runs.removeOld(new Date(Date.now() - RUN_RETENTION_DAYS * 24 * 60 * 60 * 1000));
     if (oldRuns > 0) console.log(`[api] deleted ${oldRuns} old run records`);
+    const stale = await removeStaleCheckpoints(pool);
+    if (stale > 0) console.log(`[api] deleted the saved steps of ${stale} finished or deleted questions`);
   } catch (err) {
     console.error("[api] clean-up failed:", describeError(err));
   }
