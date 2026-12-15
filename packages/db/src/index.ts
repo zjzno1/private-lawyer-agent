@@ -2,6 +2,7 @@ export { createCheckpointer, removeStaleCheckpoints, setupCheckpointer } from ".
 export { createArticleStore, listUnindexed, saveArticleIndex, type ArticleIndexInput } from "./article-store";
 export { createDatabase, migrateDatabase, type Database } from "./client";
 export { describeError } from "./errors";
+export { applyMigrations } from "./migrations";
 export { createConversationStore, type ConversationStore, type OpenTurn } from "./conversations";
 export {
   findVersion,

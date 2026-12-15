@@ -1,14 +1,14 @@
 import { loadEnv } from "@pla/core/config";
 import { createEmbedderFromEnv } from "@pla/core/retrieval";
-import { createDatabase, createPool, migrateDatabase } from "@pla/db";
+import { applyMigrations, createDatabase, createPool } from "@pla/db";
 import { indexArticles } from "../index-articles";
 
 /** Database articles -> search index. Safe to run repeatedly; only new or changed articles are indexed. */
 const env = loadEnv();
 const pool = createPool({ connectionString: env.DATABASE_URL, max: 1 });
 try {
+  await applyMigrations(pool);
   const db = createDatabase(pool);
-  await migrateDatabase(db);
   const count = await indexArticles(db, createEmbedderFromEnv(env), (done, total) => {
     if (done === total || done % 320 === 0) console.log(`[data] indexed ${done}/${total}`);
   });
