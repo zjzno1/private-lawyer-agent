@@ -1,5 +1,11 @@
 name: private-lawyer-agent
 
+# Development: `pnpm db:up` starts only PostgreSQL.
+# Whole stack:  docker compose --profile app up -d --build   (add --profile ollama on a machine without Ollama)
+# Settings are read from .env next to this file; see .env.example.
+
+x-database-url: &database-url postgres://pla:${POSTGRES_PASSWORD:-pla_dev}@postgres:5432/pla
+
 services:
   postgres:
     image: pgvector/pgvector:pg17
@@ -10,7 +16,7 @@ services:
       POSTGRES_DB: pla
     ports:
       # 5433 on the host avoids clashing with a locally installed Postgres.
-      - "127.0.0.1:5433:5432"
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5433}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -21,6 +27,7 @@ services:
 
   # Local embedding server. On macOS the native Ollama app is faster (Metal);
   # on a Linux VPS enable this with: docker compose --profile ollama up -d
+  # The model is pulled once: docker compose exec ollama ollama pull bge-m3
   ollama:
     image: ollama/ollama:latest
     profiles: ["ollama"]
@@ -29,6 +36,58 @@ services:
       - "127.0.0.1:11434:11434"
     volumes:
       - ollama:/root/.ollama
+
+  # Runs once per start: migrations, statute import and indexing. Each step skips what is already done.
+  setup:
+    profiles: ["app"]
+    build: { context: ., target: tools }
+    environment:
+      DATABASE_URL: *database-url
+      EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL_DOCKER:-http://ollama:11434/v1}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-bge-m3}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+
+  api:
+    profiles: ["app"]
+    build: { context: ., target: api }
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: *database-url
+      API_PORT: 8787
+      LLM_VENDOR: ${LLM_VENDOR:-deepseek}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.deepseek.com}
+      LLM_API_KEY: ${LLM_API_KEY:?Set LLM_API_KEY in .env}
+      LLM_MODEL: ${LLM_MODEL:-deepseek-flash}
+      LLM_FAST_MODEL: ${LLM_FAST_MODEL:-deepseek-flash}
+      EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL_DOCKER:-http://ollama:11434/v1}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-bge-m3}
+      # The address visitors open the web app at; requests from elsewhere are refused by the browser.
+      CORS_ORIGINS: ${PUBLIC_WEB_URL:-http://localhost:8080}
+      # Behind Cloudflare: cf-connecting-ip. Behind another proxy: x-forwarded-for. Empty: the connection.
+      CLIENT_IP_HEADER: ${CLIENT_IP_HEADER:-}
+      RATE_LIMIT_IP_PER_HOUR: ${RATE_LIMIT_IP_PER_HOUR:-20}
+      RATE_LIMIT_IP_PER_DAY: ${RATE_LIMIT_IP_PER_DAY:-100}
+      RATE_LIMIT_DAILY_TOTAL: ${RATE_LIMIT_DAILY_TOTAL:-1000}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    ports:
+      - "127.0.0.1:${API_HOST_PORT:-8787}:8787"
+    depends_on:
+      setup: { condition: service_completed_successfully }
+
+  web:
+    profiles: ["app"]
+    build:
+      context: .
+      target: web
+      args:
+        # Written into the pages: the address the visitor's browser uses to reach the API.
+        NEXT_PUBLIC_API_BASE_URL: ${PUBLIC_API_URL:-http://localhost:8787}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${WEB_HOST_PORT:-8080}:8080"
 
 volumes:
   pgdata:

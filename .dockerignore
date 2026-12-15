@@ -1,0 +1,14 @@
+**/node_modules
+**/.next
+**/out
+**/test-results
+**/playwright-report
+**/*.tsbuildinfo
+.git
+.github
+.env
+.env.*
+!.env.example
+noUpload
+data/raw
+coverage

@@ -12,6 +12,7 @@
     "@modelcontextprotocol/sdk": "1.32.2",
     "@pla/core": "workspace:*",
     "@pla/db": "workspace:*",
+    "tsx": "^4.23.15",
     "zod": "^4.6.7"
   }
 }
