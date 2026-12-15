@@ -1,4 +1,4 @@
-import { RunTrace, type Agent } from "@pla/core/agent";
+import { RunTrace, type Agent, type AgentEvent } from "@pla/core/agent";
 import { LLMError, structuredOutput, type LLMProvider } from "@pla/core/llm";
 import type { Retriever } from "@pla/core/retrieval";
 import type { NodeSpan } from "@pla/shared";
@@ -122,28 +122,43 @@ export function agentContestant(createFor: (asOf: string) => Agent, retriever: R
   return async (testCase) => {
     const trace = new RunTrace();
     const turns = [{ role: "user" as const, content: formatQuestion(testCase) }];
-    for await (const event of createFor(testCase.asOf).run(turns, undefined, trace)) {
-      if (event.type !== "answer") continue;
-      const { answer, usage, evidenceIds } = event;
-      const missing = missingArticles(testCase.expected, evidenceIds);
-      const costUsd = usage.estimatedCostUsd;
-      const spans = trace.spans;
-      if (answer.kind !== "research") {
-        const text = answer.kind === "notice" ? answer.text : answer.questions.join("\n");
-        return { quotes: NO_QUOTES, missing, costUsd, text, spans };
-      }
-      const quotes = answer.points.flatMap((p) => p.citations);
-      return {
-        choice: parseChoice(answer.conclusion),
-        quotes: await checkQuotes(quotes, retriever, testCase.asOf),
-        missing,
-        costUsd,
-        spans,
-        text: [...answer.points.map((p) => `- ${p.text}（${p.citations.map((c) => `${c.label}：“${c.quote}”`).join("；")}）`), answer.conclusion].join("\n"),
-      };
+    try {
+      return await answerFrom(createFor(testCase.asOf).run(turns, undefined, trace), testCase, trace, retriever);
+    } catch (error) {
+      // A failed run keeps the steps it got through, so that a timeout can still be explained.
+      if (error instanceof Error) Object.assign(error, { spans: trace.spans });
+      throw error;
     }
-    throw new Error("The agent finished without an answer");
   };
+}
+
+async function answerFrom(
+  events: AsyncIterable<AgentEvent>,
+  testCase: ExamCase,
+  trace: RunTrace,
+  retriever: Retriever,
+): ReturnType<Contestant> {
+  for await (const event of events) {
+    if (event.type !== "answer") continue;
+    const { answer, usage, evidenceIds } = event;
+    const missing = missingArticles(testCase.expected, evidenceIds);
+    const costUsd = usage.estimatedCostUsd;
+    const spans = trace.spans;
+    if (answer.kind !== "research") {
+      const text = answer.kind === "notice" ? answer.text : answer.questions.join("\n");
+      return { quotes: NO_QUOTES, missing, costUsd, text, spans };
+    }
+    const quotes = answer.points.flatMap((p) => p.citations);
+    return {
+      choice: parseChoice(answer.conclusion),
+      quotes: await checkQuotes(quotes, retriever, testCase.asOf),
+      missing,
+      costUsd,
+      spans,
+      text: [...answer.points.map((p) => `- ${p.text}（${p.citations.map((c) => `${c.label}：“${c.quote}”`).join("；")}）`), answer.conclusion].join("\n"),
+    };
+  }
+  throw new Error("The agent finished without an answer");
 }
 
 const ClosedBookSchema = z.object({
@@ -216,7 +231,8 @@ export async function runExam(
           throw error;
         }
         const text = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
-        results[i] = { id: testCase.id, seconds: seconds(), outcome: "error", quotes: NO_QUOTES, costUsd: null, text };
+        const spans = (error as { spans?: NodeSpan[] }).spans;
+        results[i] = { id: testCase.id, seconds: seconds(), outcome: "error", quotes: NO_QUOTES, costUsd: null, text, ...(spans ? { spans } : {}) };
       }
       onResult?.(results[i]!);
     }

@@ -152,6 +152,20 @@ describe("agentContestant", () => {
     expect(result.spans?.map((s) => s.name)).toEqual(["analyze"]);
   });
 
+  it("keeps the steps of a run that failed, so a timeout can be explained", async () => {
+    const stuck = (): Agent => ({
+      version: "test",
+      // eslint-disable-next-line require-yield
+      async *run(_turns, _signal, trace) {
+        trace?.begin("analyze").end(new Error("late"));
+        throw new Error("No answer within 180000 ms");
+      },
+    });
+    const results = await runExam(agentContestant(stuck, retriever), [testCase]);
+    expect(results[0]).toMatchObject({ outcome: "error", text: "Error: No answer within 180000 ms" });
+    expect(results[0]?.spans?.map((s) => s.name)).toEqual(["analyze"]);
+  });
+
   it("answers as of the day of the question", async () => {
     const days: string[] = [];
     const create = (asOf: string) => (days.push(asOf), agentSaying({ answer: research("应选：A"), evidenceIds: [] })());
