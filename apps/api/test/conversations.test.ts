@@ -8,6 +8,8 @@ import { createChatService } from "../src/services/chat";
 import { createConversationService } from "../src/services/conversations";
 import { createRateLimiter } from "../src/services/rate-limit";
 
+const unusedSearch = () => Promise.reject(new Error("not used in this test"));
+
 const ALICE = "a".repeat(40);
 const BOB = "b".repeat(40);
 
@@ -44,6 +46,7 @@ describe.skipIf(!hasDatabase)("conversations over HTTP", () => {
       version: "0.0.0-test",
       chat: createChatService(agent, store),
       conversations: createConversationService(store, 90),
+      laws: { search: unusedSearch },
       rateLimiter: createRateLimiter(createRateLimitStore(test.db), { ipPerHour: 100, ipPerDay: 100, dailyTotal: 100 }),
     });
   });
@@ -112,6 +115,7 @@ describe.skipIf(!hasDatabase)("conversations over HTTP", () => {
       version: "0.0.0-test",
       chat: createChatService(agent, createConversationStore(test.db)),
       conversations: createConversationService(createConversationStore(test.db), 90),
+      laws: { search: unusedSearch },
       rateLimiter: createRateLimiter(createRateLimitStore(test.db), { ipPerHour: 2, ipPerDay: 100, dailyTotal: 100 }, () =>
         hour.getTime(),
       ),

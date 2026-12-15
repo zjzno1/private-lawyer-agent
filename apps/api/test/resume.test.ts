@@ -10,6 +10,8 @@ import { createChatService } from "../src/services/chat";
 import { createConversationService } from "../src/services/conversations";
 import { createRateLimiter } from "../src/services/rate-limit";
 
+const unusedSearch = () => Promise.reject(new Error("not used in this test"));
+
 const TOKEN = "c".repeat(40);
 const TEXT = "定金的数额由当事人约定；但是，不得超过主合同标的额的百分之二十。";
 const EVIDENCE: Evidence = {
@@ -62,6 +64,7 @@ describe.skipIf(!hasDatabase)("answering again after a failure", () => {
       version: "0.0.0-test",
       chat: createChatService(agent, store),
       conversations: createConversationService(store, 90),
+      laws: { search: unusedSearch },
       rateLimiter: createRateLimiter(createRateLimitStore(test.db), { ipPerHour: 100, ipPerDay: 100, dailyTotal: 100 }),
     });
   }

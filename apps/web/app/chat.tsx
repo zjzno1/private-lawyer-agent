@@ -1,6 +1,7 @@
 "use client";
 
 import { CHAT_LIMITS } from "@pla/shared";
+import Link from "next/link";
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useChat } from "../lib/use-chat";
 import { ApiStatus } from "./api-status";
@@ -68,6 +69,9 @@ export function Chat() {
             if (id === conversationId) reset();
           }}
         />
+        <Link href="/laws" className={styles.textButton}>
+          查法条
+        </Link>
         {(messages.length > 0 || loadError) && (
           <button type="button" className={styles.textButton} onClick={reset}>
             新对话

@@ -9,6 +9,8 @@ import { createChatService, type RunLog } from "../src/services/chat";
 import { createConversationService } from "../src/services/conversations";
 import type { RateLimiter } from "../src/services/rate-limit";
 
+const unusedSearch = () => Promise.reject(new Error("not used in this test"));
+
 const unlimited: RateLimiter = { admit: async () => ({ ok: true, release: () => {} }), removeOld: async () => 0 };
 
 const ID = "0b0e8f3a-53a4-4f0e-9c55-0d6f5f8f7a11";
@@ -50,6 +52,7 @@ function appWith(
     chat: createChatService(agent, store, runs),
     conversations: createConversationService(store, 90),
     rateLimiter,
+    laws: { search: unusedSearch },
     chatOptions: { clientIpHeader, ...(heartbeatMs === undefined ? {} : { heartbeatMs }) },
   });
 }

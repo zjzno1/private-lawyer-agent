@@ -1,3 +1,4 @@
+import type { Source } from "@pla/shared";
 import { formatArticleLabel } from "../law/index";
 import type { Evidence, Retriever } from "./retriever";
 
@@ -31,6 +32,21 @@ export function toArticleView(e: Evidence): ArticleView {
     path: e.path,
     text: e.text,
     inForce: e.inForce,
+    effectiveFrom: e.effectiveFrom,
+    effectiveTo: e.effectiveTo,
+    sourceUrl: e.sourceUrl,
+  };
+}
+
+/** The form in which an answer shows an article it relies on. */
+export function toSource(e: Evidence): Source {
+  return {
+    id: e.id,
+    label: `${e.lawShortTitle}${formatArticleLabel(e.number)}`,
+    lawTitle: e.lawTitle,
+    documentNumber: e.documentNumber,
+    path: e.path,
+    text: e.text,
     effectiveFrom: e.effectiveFrom,
     effectiveTo: e.effectiveTo,
     sourceUrl: e.sourceUrl,

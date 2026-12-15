@@ -16,6 +16,7 @@ function appWith(db: Probe) {
     chat: { stream: unused },
     conversations: { list: unused, get: unused, remove: unused },
     rateLimiter: { admit: unused, removeOld: unused },
+    laws: { search: unused },
   });
 }
 

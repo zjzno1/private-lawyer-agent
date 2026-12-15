@@ -19,6 +19,7 @@ import pkg from "../package.json" with { type: "json" };
 import { createApp } from "./app";
 import { createChatService } from "./services/chat";
 import { createConversationService } from "./services/conversations";
+import { createLawService } from "./services/laws";
 import { describeError } from "./services/log";
 import { createRateLimiter } from "./services/rate-limit";
 
@@ -35,15 +36,17 @@ const rateLimiter = createRateLimiter(createRateLimitStore(db), {
   dailyTotal: env.RATE_LIMIT_DAILY_TOTAL,
 });
 
+const retriever = createRetriever({
+  store: createArticleStore(db),
+  embedder: createEmbedderFromEnv(env),
+  onDegraded: (err) => console.error("[api] embedding service failed:", err instanceof Error ? err.message : err),
+});
+
 // The API still starts without a key, so health checks and other routes keep working.
 const agent = env.LLM_API_KEY
   ? createAgent({
       llm: createLLMProvider(env),
-      retriever: createRetriever({
-        store: createArticleStore(db),
-        embedder: createEmbedderFromEnv(env),
-        onDegraded: (err) => console.error("[api] embedding service failed:", err instanceof Error ? err.message : err),
-      }),
+      retriever,
       maxRevisions: env.AGENT_MAX_RETRIES,
       maxSteps: env.AGENT_MAX_STEPS,
       maxRunMs: env.AGENT_MAX_RUN_SECONDS * 1000,
@@ -59,6 +62,7 @@ const app = createApp({
   version: pkg.version,
   chat: createChatService(agent, conversations, runs),
   conversations: createConversationService(conversations, env.CONVERSATION_RETENTION_DAYS),
+  laws: createLawService(retriever, todayInChina),
   rateLimiter,
   chatOptions: { clientIpHeader: env.CLIENT_IP_HEADER },
 });

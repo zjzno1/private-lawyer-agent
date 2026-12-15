@@ -12,6 +12,6 @@ export {
   type SearchResult,
   type StoredArticle,
 } from "./retriever";
-export { lookupArticle, toArticleView, verifyQuote, type ArticleView, type QuoteVerdict } from "./lookup";
+export { lookupArticle, toArticleView, toSource, verifyQuote, type ArticleView, type QuoteVerdict } from "./lookup";
 export { reciprocalRankFusion, type FusedResult } from "./rrf";
 export { tokenize } from "./tokenize";

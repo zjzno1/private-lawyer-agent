@@ -2,9 +2,9 @@ import { createHash } from "node:crypto";
 import { Annotation, END, START, StateGraph, type BaseCheckpointSaver, type LangGraphRunnableConfig } from "@langchain/langgraph";
 import type { Answer, ChatTurn, NodeName, ResearchAnswer, SpanDetail, Step } from "@pla/shared";
 import { z } from "zod";
-import { formatArticleLabel, formatQuoteLabel } from "../law/index";
+import { formatQuoteLabel } from "../law/index";
 import { addUsage, structuredOutput, type ChatRequest, type LLMProvider, type Usage } from "../llm/index";
-import { reciprocalRankFusion, type Evidence, type Retriever } from "../retrieval/index";
+import { reciprocalRankFusion, toSource, type Evidence, type Retriever } from "../retrieval/index";
 import { chooseSearchDates } from "./dates";
 import { answerPrompt, understandPrompt, type LabelledEvidence } from "./prompts";
 import {
@@ -370,16 +370,6 @@ function buildAnswer(draft: Draft, evidence: LabelledEvidence[], asOf: string[],
     points,
     suggestions: draft.suggestions,
     caveats: [...notes, ...draft.caveats],
-    sources: [...cited.values()].map((e) => ({
-      id: e.id,
-      label: `${e.lawShortTitle}${formatArticleLabel(e.number)}`,
-      lawTitle: e.lawTitle,
-      documentNumber: e.documentNumber,
-      path: e.path,
-      text: e.text,
-      effectiveFrom: e.effectiveFrom,
-      effectiveTo: e.effectiveTo,
-      sourceUrl: e.sourceUrl,
-    })),
+    sources: [...cited.values()].map(toSource),
   };
 }
