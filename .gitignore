@@ -35,3 +35,7 @@ CLAUDE.local.md
 .claude/
 apps/web/AGENTS.md
 apps/web/CLAUDE.md
+
+# browser tests
+test-results/
+playwright-report/

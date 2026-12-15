@@ -120,6 +120,10 @@ While a question is being answered, the agent's state is saved after every step 
 
 A conversation is deleted once it has had no new question for `CONVERSATION_RETENTION_DAYS` (90 by default). The texts are stored unencrypted, so restrict access to the database and its backups.
 
+## Statute search
+
+`/laws` in the web app, backed by `GET /api/v1/laws/search?q=<keywords or citation>&asOf=YYYY-MM-DD`, searches the stored statutes without a model: a citation such as `合同法第114条` returns that article, keywords return the closest articles. `asOf` (default: today in China) decides which version applies; an article named explicitly is returned even when it was not in force that day, marked `inForce: false`. The search needs no visitor token and is limited to 30 requests per address and minute.
+
 ## MCP server
 
 `apps/mcp` makes the statute database available to MCP clients such as Claude Desktop, Cursor or Cline. It runs as a child process of the client over stdio and needs only the database and the embedding service, no LLM key.
@@ -256,6 +260,7 @@ The questions are not part of this repository. The file holds one JSON object pe
 | `pnpm dev` | Run API and web in watch mode |
 | `pnpm check` | Lint, dependency rules, type check and tests |
 | `pnpm test` | Unit tests; integration tests run when `DATABASE_URL` is set |
+| `pnpm --filter @pla/web test:e2e` | Browser tests with a fake model on a copy of the local database (`<name>_e2e`); first run: `pnpm --filter @pla/web exec playwright install chromium` |
 | `LIVE_TEST=1 pnpm test live` | Tests against the configured LLM endpoint (uses paid tokens) |
 | `pnpm db:up` / `pnpm db:down` | Start / stop the local database |
 | `pnpm db:migrate` | Apply database migrations only |
@@ -268,7 +273,7 @@ The questions are not part of this repository. The file holds one JSON object pe
 | `pnpm eval:retrieval` | Measure retrieval quality; `--split dev`, `--rewrite` |
 | `pnpm eval:exam --file <questions.jsonl>` | Compare the agent with the model alone (uses paid tokens); `--split test`, `--runs`, `--only`, `--out` |
 | `pnpm eval:security` | Run the prompt-injection cases (uses paid tokens); `--only <id,id>`, `--out` |
-| `pnpm report:runs` | Latency, cost and errors of recent answers; `--days`, `--json` |
+| `pnpm report:runs` | Latency, cost and errors of recent answers; `--days`, `--version`, `--json`, `--html <file>` (timeline of failed and slowest runs, `--slowest N`) |
 | `pnpm data:build` | Rebuild `data/laws/` from downloaded pages |
 
 ## License

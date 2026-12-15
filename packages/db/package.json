@@ -9,7 +9,8 @@
   "scripts": {
     "generate": "drizzle-kit generate",
     "migrate": "tsx --env-file-if-exists=../../.env src/migrate.ts",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "copy-for-tests": "tsx --env-file-if-exists=../../.env src/copy-for-tests.ts"
   },
   "dependencies": {
     "@langchain/langgraph-checkpoint-postgres": "1.2.0",
