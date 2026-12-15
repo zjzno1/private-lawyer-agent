@@ -6,6 +6,8 @@ The first release focuses on **Chinese civil law (the Civil Code and its contrac
 
 > ⚠️ Research aid only. Output is not legal advice.
 
+What it does: answers questions about contracts and other civil-law matters with an analysis whose every quote is the exact statute text, in the version that applied on the relevant day. What it does not do: it does not know case law, other areas of law (criminal, labour, tax, administrative), or the facts you leave out, and it does not replace a lawyer.
+
 ## Stack
 
 | Layer | Choice |
@@ -39,6 +41,17 @@ data/
 ```
 
 Module boundaries are enforced by `pnpm lint:deps` (see `.dependency-cruiser.cjs`).
+
+## Quick start with Docker
+
+```bash
+cp .env.example .env          # fill in LLM_API_KEY
+docker compose --profile ollama up -d ollama
+docker compose exec ollama ollama pull bge-m3
+docker compose --profile app --profile ollama up -d --build
+```
+
+Open http://localhost:8080. The `setup` container imports and indexes the statutes before the API starts; follow it with `docker compose logs -f setup`. With Ollama already installed on the host, leave out `--profile ollama` and set `EMBEDDING_BASE_URL_DOCKER=http://host.docker.internal:11434/v1`. Production layouts (one server, or Cloudflare Pages plus a server) are described in [docs/deployment.md](docs/deployment.md).
 
 ## Getting started
 
@@ -278,4 +291,6 @@ The questions are not part of this repository. The file holds one JSON object pe
 
 ## License
 
-Apache-2.0
+Code: Apache-2.0 (`LICENSE`). Data: statute texts are official documents without copyright; the project's own data is CC BY 4.0. See [DATA_LICENSE.md](DATA_LICENSE.md).
+
+Security reports: [SECURITY.md](SECURITY.md). Changes: [CHANGELOG.md](CHANGELOG.md).

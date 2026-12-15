@@ -52,8 +52,10 @@ COPY data/sources.json data/
 COPY data/laws data/laws
 COPY data/corrections data/corrections
 USER node
-# Both steps only add what is missing or changed, so running them on every start is cheap.
-CMD ["sh", "-c", "pnpm --filter @pla/ingest run import && pnpm --filter @pla/ingest run index"]
+WORKDIR /app/packages/ingest
+# Both steps only add what is missing or changed, so running them on every start is cheap. Called directly:
+# `pnpm run` would first try to re-install dependencies, which the read-only store does not allow.
+CMD ["sh", "-c", "node --import tsx src/cli/import.ts && node --import tsx src/cli/index.ts"]
 
 # ---- web ----------------------------------------------------------------------------------------------
 FROM manifests AS web-build

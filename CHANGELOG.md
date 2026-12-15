@@ -1,0 +1,24 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
+
+## [0.1.0] - 2026-12-15
+
+First public release.
+
+### Added
+
+- Research agent for Chinese civil and contract law: understands the question, asks for missing facts when needed, searches the statutes in force on the relevant day, writes an answer and checks every quote word for word against the stored text before showing it.
+- Statute database with version history: the Civil Code and four judicial interpretations, plus the repealed Contract Law, Property Law, Guarantee Law, Technology Contract Law and one interpretation, each with its validity period and source.
+- Hybrid retrieval: direct lookup of cited articles, BM25 keyword search and `bge-m3` vector search, merged with reciprocal rank fusion; keyword-only fallback when the embedding service is down.
+- Web app: streamed progress, answers with expandable citations, conversation history, and a statute search page (`/laws`).
+- HTTP API with server-sent events, conversations stored in PostgreSQL, per-address rate limits and a daily total.
+- Resuming a failed answer from the last finished step (LangGraph checkpoints in PostgreSQL).
+- MCP server (`apps/mcp`) with `search_laws`, `get_article` and `verify_quote` for other AI applications.
+- Defences against prompt injection: no tools with side effects, rule checks on every answer, invisible-character removal, and an evaluation set of 20 attacks.
+- Run records with per-step latency, tokens and cost, a text report and an HTML timeline (`pnpm report:runs`).
+- Evaluation: retrieval recall on 40 labelled queries, multiple-choice comparison with the model alone, security cases.
+- Docker images and a Compose setup that starts the database, imports and indexes the statutes, and runs the API and the web app.
+- Browser tests with a fake model on a copy of the local database.
+
+[0.1.0]: https://github.com/zjzno1/private-lawyer-agent/releases/tag/v0.1.0

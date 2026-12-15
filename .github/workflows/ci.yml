@@ -32,3 +32,14 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build images
+        run: |
+          for target in api tools web; do
+            docker buildx build --target "$target" --cache-from type=gha --cache-to type=gha,mode=max .
+          done
