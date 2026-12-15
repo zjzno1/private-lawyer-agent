@@ -1,99 +1,43 @@
 # private-lawyer-agent
 
-An open-source AI legal assistant powered by RAG and Agent technology. Helping individuals understand legal issues, retrieve authoritative legal sources, analyze cases, and connect with qualified lawyers.
+**English** | [简体中文](README.zh-CN.md)
 
-The first release focuses on **Chinese civil law (the Civil Code and its contract-law interpretations)**. Every cited article is checked against the stored statute text and version before it is shown.
+An open-source research assistant for Chinese contract and civil law. Ask a question in plain language; the agent works out which law applied on the relevant day, retrieves the articles in force at that time, writes an analysis, and **checks every quote word for word against the stored statute text** before it shows the answer.
 
-> ⚠️ Research aid only. Output is not legal advice.
+> ⚠️ Research aid only. The output is not legal advice and does not replace a lawyer.
 
-What it does: answers questions about contracts and other civil-law matters with an analysis whose every quote is the exact statute text, in the version that applied on the relevant day. What it does not do: it does not know case law, other areas of law (criminal, labour, tax, administrative), or the facts you leave out, and it does not replace a lawyer.
+**What it covers:** the Civil Code and four judicial interpretations, plus the repealed Contract Law, Property Law, Guarantee Law and Technology Contract Law for older contracts. **What it does not cover:** case law, other areas of law (criminal, labour, tax, administrative), and facts you leave out.
 
-## Stack
+## Contents
 
-| Layer | Choice |
-|---|---|
-| Runtime | Node.js 24, pnpm workspaces, TypeScript |
-| API | Hono (`apps/api`) |
-| Web | Next.js + React (`apps/web`) |
-| Agent | LangGraph.js |
-| Data | PostgreSQL + pgvector |
-| LLM | Any OpenAI-compatible endpoint (DeepSeek by default) |
-| Embedding | Local Ollama (`bge-m3`) |
+- [Features](#features)
+- [How an answer is made](#how-an-answer-is-made)
+- [Quick start](#quick-start)
+- [Usage](#usage)
+- [Configuration](#configuration)
+- [Architecture](#architecture)
+- [HTTP API](#http-api)
+- [MCP server](#mcp-server)
+- [Statute data](#statute-data)
+- [Retrieval and answer quality](#retrieval-and-answer-quality)
+- [Security and privacy](#security-and-privacy)
+- [Development](#development)
+- [Deployment](#deployment)
+- [License](#license)
 
-## Repository layout
+## Features
 
-```text
-apps/
-  api/            HTTP API (routes → services → packages)
-  web/            Next.js frontend; talks to the API over HTTP only
-  mcp/            MCP server (stdio) exposing the statute search to other AI applications
-packages/
-  shared/         Zod schemas and types shared by API and web
-  core/           Configuration and domain logic (LLM, retrieval, agent)
-  db/             Database access (connection pool, schema, migrations)
-  ingest/         Offline tooling: official pages → verified articles → search index
-  evaluation/     Offline quality measurements
-data/
-  sources.json    Origin, SHA-256 and period of validity of every text
-  laws/           One JSON object per article
-  corrections/    Documented fixes for errors in the source pages
-  evaluation/     Labelled queries
-```
-
-Module boundaries are enforced by `pnpm lint:deps` (see `.dependency-cruiser.cjs`).
-
-## Quick start with Docker
-
-```bash
-cp .env.example .env          # fill in LLM_API_KEY
-docker compose --profile ollama up -d ollama
-docker compose exec ollama ollama pull bge-m3
-docker compose --profile app --profile ollama up -d --build
-```
-
-Open http://localhost:8080. The `setup` container imports and indexes the statutes before the API starts; follow it with `docker compose logs -f setup`. With Ollama already installed on the host, leave out `--profile ollama` and set `EMBEDDING_BASE_URL_DOCKER=http://host.docker.internal:11434/v1`. Production layouts (one server, or Cloudflare Pages plus a server) are described in [docs/deployment.md](docs/deployment.md).
-
-## Getting started
-
-Prerequisites: Node.js 24, pnpm, Docker, [Ollama](https://ollama.com) (or `docker compose --profile ollama up -d`).
-
-```bash
-pnpm install
-cp .env.example .env          # then fill in LLM_API_KEY
-pnpm db:up                    # PostgreSQL + pgvector on localhost:5433
-pnpm data:import              # create the tables and load the statutes
-ollama pull bge-m3            # embedding model, about 1.2 GB
-pnpm data:index               # build the search index, about one minute
-pnpm dev                      # API on :8787, web on :3010
-```
-
-Check the API:
-
-```bash
-curl localhost:8787/health    # liveness
-curl localhost:8787/ready     # readiness (checks the database)
-```
-
-Ask a question over HTTP (progress and the answer arrive as server-sent events):
-
-```bash
-curl -N localhost:8787/api/v1/chat \
-  -H 'content-type: application/json' \
-  -H "authorization: Bearer $TOKEN" \
-  -d '{"content":"合同里的违约金定得太高，可以要求降低吗？"}'
-```
-
-`TOKEN` identifies the visitor. Choose a random one, e.g. `TOKEN=$(openssl rand -hex 32)`, and keep it to continue the conversation.
-
-Or run the agent directly and see every step, its duration and its cost:
-
-```bash
-pnpm agent:ask "租客没经过我同意把房子转租给别人，我能收回房子吗？"
-```
-
-### Using another model
-
-Set `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL` to any OpenAI-compatible endpoint. For vendors other than DeepSeek also set `LLM_VENDOR=openai-compatible`, which stops the client from sending DeepSeek-specific parameters.
+- **Answers tied to the right version of the law.** The agent extracts when the contract was made and when the dispute arose; a 2019 contract is answered under the Contract Law, a 2023 one under the Civil Code, and facts that span 2021-01-01 get both.
+- **Verified quotes.** Every quote is compared with the stored text character by character. A draft that fails goes back to the model with the reasons; whatever still fails is removed.
+- **Clarifying questions.** Vague questions get a question back; topics outside civil law get a short notice.
+- **Hybrid retrieval.** Direct lookup of cited articles, BM25 over Chinese word segments and `bge-m3` vectors, merged with reciprocal rank fusion. Keyword search keeps working when the embedding service is down.
+- **Web app.** Progress steps while the answer is made, quotes that expand to the full article with the quoted words highlighted, conversation history, and a statute search page (`/laws`).
+- **Optional accounts.** User name and password, server-side sessions in an `HttpOnly` cookie; conversations follow the account to other devices.
+- **Reconnecting.** Answers run apart from the connection. A dropped connection resumes from the last event it saw without paying for the answer again.
+- **Resumable runs.** The agent's state is saved after every step, so retrying a failed answer continues from the last finished step.
+- **MCP server.** Three read-only tools (search, look up, verify a quote) for Claude Desktop, Cursor, Cline and other MCP clients.
+- **Cost control and observability.** Per-address and site-wide limits, and one record per run with the duration, tokens and estimated cost of every step. Records contain no questions or answers.
+- **Measured.** Retrieval, multiple-choice exam and prompt-injection evaluations ship with the code.
 
 ## How an answer is made
 
@@ -103,74 +47,200 @@ understand ─► search ─► analyze ─► verify ─► answer
                  └─ more ──┘  └ revise ┘
 ```
 
-1. **Understand** rewrites the question in statutory terms and extracts when the contract was made and when the dispute arose. Vague questions are answered with a question, topics outside civil law with a short notice.
-2. **Search** finds the articles in force at that time. If the facts span the change from the Contract Law to the Civil Code (2021-01-01), both are searched and the answer says so.
-3. **Analyze** writes the answer. The model may ask for one more search. It cites articles by reference and must copy the supporting words.
-4. **Verify** compares every quote with the stored text, character by character, and rejects article and case numbers that were not retrieved. A failed draft goes back with the reasons, at most `AGENT_MAX_RETRIES` times; whatever still fails is removed.
+1. **Understand** (fast model) rewrites the question in statutory terms and extracts the dates that decide which law applies.
+2. **Search** finds the articles in force on that day. If the facts span the change from the Contract Law to the Civil Code, both are searched and the answer says so.
+3. **Analyze** (main model) writes a structured answer: conclusion, analysis points with quotes, open questions and next steps. It may ask for one more search.
+4. **Verify** checks every quote against the stored text and rejects article and case numbers that were not retrieved. A failed draft goes back with the reasons, at most `AGENT_MAX_RETRIES` times.
 
-Verification guarantees that a quoted article exists and says exactly that. It does not guarantee that the legal reasoning is right.
+The stream carries progress steps rather than tokens, because an answer is shown only after it has been verified. Verification guarantees that a quoted article exists and says exactly that; it does not guarantee that the legal reasoning is right.
 
-Answers are shown only after verification, so the stream carries progress steps instead of tokens.
+## Quick start
 
-## Conversations
+You need an API key for DeepSeek or any other OpenAI-compatible endpoint.
 
-Questions and answers are stored in PostgreSQL, so a conversation survives a reload and can be continued later.
+### With Docker
 
-Without an account, the browser creates a random token and sends it with every request; the server stores only its SHA-256. Whoever has the token can read and delete the conversations, and a lost token cannot be recovered. To everybody else a conversation looks as if it did not exist. With an account (next section) the conversations belong to the account instead.
+```bash
+cp .env.example .env          # fill in LLM_API_KEY
+docker compose --profile ollama up -d ollama
+docker compose exec ollama ollama pull bge-m3
+docker compose --profile app --profile ollama up -d --build
+```
+
+Open http://localhost:8080. The `setup` container applies the migrations, imports the statutes and builds the search index before the API starts; follow it with `docker compose logs -f setup`. With Ollama already installed on the host, leave out `--profile ollama` and set `EMBEDDING_BASE_URL_DOCKER=http://host.docker.internal:11434/v1`.
+
+### For development
+
+Prerequisites: Node.js 24, pnpm, Docker and [Ollama](https://ollama.com).
+
+```bash
+pnpm install
+cp .env.example .env          # fill in LLM_API_KEY
+pnpm db:up                    # PostgreSQL + pgvector on localhost:5433
+pnpm data:import              # apply migrations and load the statutes
+ollama pull bge-m3            # embedding model, about 1.2 GB
+pnpm data:index               # build the search index, about one minute
+pnpm dev                      # API on :8787, web app on :3010
+```
+
+Open http://localhost:3010. Check the API with `curl localhost:8787/health` (process is up) and `curl localhost:8787/ready` (database reachable).
+
+Use `localhost` for both the web app and the API: `localhost` and `127.0.0.1` are different sites, and the login cookie is not sent across sites.
+
+## Usage
+
+### Web app
+
+| Page | What you can do |
+|---|---|
+| `/` | Ask, answer follow-up questions, stop an answer, expand a quote to the full article, open earlier conversations |
+| `/laws` | Search the statutes by keywords or citation (`合同法第114条`) for a given day, without a model |
+| `/login` | Log in or create an account; conversations asked before move into it |
+| `/account` | Change the password (other devices are logged out), log out, delete the account |
+
+### Command line
+
+| Command | Description | Paid tokens |
+|---|---|---|
+| `pnpm agent:ask "<question>"` | Run the agent and print every step with its duration and cost | yes |
+| `pnpm data:search "<query>" --as-of 2019-06-01` | Search the statutes; `--limit` | no |
+| `pnpm report:runs --days 7` | Latency, cost and errors of recent answers; `--json`, `--version`, `--html <file>` | no |
+| `pnpm eval:retrieval` | Retrieval quality on labelled queries; `--split dev`, `--rewrite` (calls the model) | no |
+| `pnpm eval:exam --file <questions.jsonl>` | Agent versus the same model answering from memory | yes |
+| `pnpm eval:security` | Prompt-injection cases | yes |
+
+Example: `pnpm agent:ask "租客没经过我同意把房子转租给别人，我能收回房子吗？"`
+
+### HTTP
+
+```bash
+TOKEN=$(openssl rand -hex 32)   # identifies a visitor; keep it to continue the conversation
+curl -N localhost:8787/api/v1/chat \
+  -H 'content-type: application/json' \
+  -H "authorization: Bearer $TOKEN" \
+  -d '{"content":"合同里的违约金定得太高，可以要求降低吗？"}'
+```
+
+Progress and the answer arrive as server-sent events. See [HTTP API](#http-api) for all endpoints.
+
+## Configuration
+
+All settings are environment variables, read from `.env` in development (see [.env.example](.env.example)) and validated at startup.
+
+| Variable | Default | Description |
+|---|---|---|
+| `LLM_API_KEY` | — | Required |
+| `LLM_BASE_URL` | `https://api.deepseek.com` | Any OpenAI-compatible endpoint |
+| `LLM_VENDOR` | `deepseek` | Set `openai-compatible` for other vendors, which stops DeepSeek-specific parameters |
+| `LLM_MODEL` / `LLM_FAST_MODEL` | `deepseek-flash` | Model for the analysis / for understanding the question |
+| `LLM_TIMEOUT_MS` / `LLM_MAX_RETRIES` | 60000 / 2 | Per call |
+| `EMBEDDING_BASE_URL` / `EMBEDDING_MODEL` / `EMBEDDING_DIMENSION` | Ollama / `bge-m3` / 1024 | Changing the model requires `pnpm data:index` |
+| `DATABASE_URL` | `postgres://pla:pla_dev@localhost:5433/pla` | |
+| `API_PORT` | 8787 | |
+| `CORS_ORIGINS` | `http://localhost:3010` | Comma-separated web app origins; other origins cannot make changing requests |
+| `NEXT_PUBLIC_API_BASE_URL` | `http://localhost:8787` | Written into the web app **at build time** |
+| `AGENT_MAX_STEPS` / `AGENT_MAX_RETRIES` / `AGENT_MAX_RUN_SECONDS` | 24 / 2 / 180 | Limits per answer |
+| `CONVERSATION_RETENTION_DAYS` | 90 | Conversations without a new question are deleted after this |
+| `SESSION_DAYS` | 30 | Logged-in sessions unused this long end |
+| `AUTH_COOKIE_SECURE` | true | Set false only for plain HTTP on a host other than localhost |
+| `RATE_LIMIT_IP_PER_HOUR` / `RATE_LIMIT_IP_PER_DAY` | 20 / 100 | Questions per address |
+| `RATE_LIMIT_DAILY_TOTAL` | 1000 | Questions of all visitors per day (China time) |
+| `CLIENT_IP_HEADER` | — | Header with the visitor's address behind a proxy, e.g. `cf-connecting-ip` |
+| `LOG_LEVEL` | `info` | |
+
+Docker Compose adds `POSTGRES_PASSWORD`, `PUBLIC_WEB_URL`, `PUBLIC_API_URL`, `EMBEDDING_BASE_URL_DOCKER` and the host ports.
+
+## Architecture
+
+```text
+apps/
+  api/            HTTP API (Hono): routes → services → packages
+  web/            Next.js web app, exported as static files; talks to the API over HTTP only
+  mcp/            MCP server (stdio)
+packages/
+  shared/         Zod schemas and types shared by API and web
+  core/           Domain logic: configuration, LLM client, retrieval, agent
+  db/             PostgreSQL access: schema, migrations, stores
+  ingest/         Offline: official pages → verified articles → database → search index
+  evaluation/     Offline: retrieval, exam and security evaluations, run reports
+data/
+  sources.json    Origin, SHA-256 and period of validity of every text
+  laws/           One JSON object per article
+  corrections/    Documented fixes for errors in the source pages
+  evaluation/     Labelled queries and attack cases
+docs/             Deployment and security
+```
+
+| Layer | Choice |
+|---|---|
+| Runtime | Node.js 24, pnpm workspaces, TypeScript |
+| API | Hono, server-sent events |
+| Agent | LangGraph.js with PostgreSQL checkpoints |
+| Data | PostgreSQL 17 + pgvector, Drizzle ORM |
+| LLM | Any OpenAI-compatible endpoint (DeepSeek by default) |
+| Embedding | Local Ollama (`bge-m3`) |
+| Web | Next.js, React, CSS Modules |
+| Tests | Vitest, Playwright |
+
+Module boundaries are checked by `pnpm lint:deps` ([.dependency-cruiser.cjs](.dependency-cruiser.cjs)): `shared` depends on nothing internal, apps do not import each other, the web app uses only `shared`, routes reach the database only through services, the agent reaches it only through interfaces, and online code never depends on the offline tools.
+
+## HTTP API
+
+Every endpoint is under `/api/v1` except the health checks. Errors are JSON `{"error": {"code", "message"}}`.
+
+### Who is asking
+
+Without an account the client sends `Authorization: Bearer <token>`, a random token it keeps (the web app does this by itself); the server stores only its SHA-256, and a lost token cannot be recovered. With an account the session cookie identifies the user. Conversations of one owner are invisible to everybody else.
+
+### Asking and conversations
 
 | Request | Effect |
 |---|---|
-| `POST /api/v1/chat` with `{"content"}` | Ask in a new conversation; the `start` event carries its id |
-| `POST /api/v1/chat` with `{"conversationId", "content"}` | Ask a follow-up question |
-| `POST /api/v1/chat` with `{"conversationId", "retry": true}` | Answer the last question if it has no answer yet, otherwise send the stored answer again |
-| `GET /api/v1/conversations` | The 100 most recently used conversations |
-| `GET /api/v1/conversations/:id` | All questions and answers |
-| `DELETE /api/v1/conversations/:id` | Delete the conversation for good |
+| `POST /chat` with `{"content"}` | Ask in a new conversation; the `start` event carries its id |
+| `POST /chat` with `{"conversationId", "content"}` | Ask a follow-up question |
+| `POST /chat` with `{"conversationId", "retry": true}` | Answer the last question if it has none yet, continuing from the last finished step; otherwise send the stored answer again |
+| `GET /conversations` | The 100 most recently used conversations |
+| `GET /conversations/:id` | All questions and answers |
+| `DELETE /conversations/:id` | Delete the conversation |
 
 The history given to the model (the last ten questions) comes from the database, not from the client.
 
 ### Reconnecting
 
-An answer runs on the server apart from the connection that asked for it. Every SSE event has an id `<run>:<seq>`, so a client whose connection drops asks for the events after the last one it saw and gets the rest, without paying for the answer again. The web app does this by itself, waits while the browser is offline, and treats 45 seconds without data (three missed heartbeats) as a dead connection.
+Every event has an SSE id `<run>:<seq>`.
 
 | Request | Effect |
 |---|---|
-| `GET /api/v1/runs/:run/events?after=<seq>` | The events after `seq`, then the rest live; `Last-Event-ID: <run>:<seq>` works too |
-| `GET /api/v1/runs?conversationId=<id>` | The answer still being written for a conversation, e.g. after a reload |
-| `POST /api/v1/runs/:run/cancel` | Stop the answer (the stop button) |
+| `GET /runs/:run/events?after=<seq>` | The events after `seq`, then the rest live; `Last-Event-ID: <run>:<seq>` works too |
+| `GET /runs?conversationId=<id>` | The answer still being written for a conversation, e.g. after a reload |
+| `POST /runs/:run/cancel` | Stop the answer |
 
-Without an account, an answer nobody is listening to is cancelled after 30 seconds: visitors who leave rarely come back, and every minute costs money. With an account it goes on to the end and is in the conversation when the user comes back, on any device. Finished runs are kept in memory for five minutes. Runs live in the API process, so with several API processes a reconnect has to reach the same one (sticky sessions).
+A visitor's answer that nobody listens to is cancelled after 30 seconds; an account's answer goes on to the end. Finished runs are kept for five minutes. Runs live in the API process, so several API processes need sticky sessions. The web app reconnects by itself with backoff, waits while the browser is offline, and treats 45 seconds without data as a dead connection.
 
-While a question is being answered, the agent's state is saved after every step (LangGraph checkpoints in the tables `checkpoints`, `checkpoint_blobs` and `checkpoint_writes`, created by `pnpm db:migrate`). If the answer fails half-way, for example on a timeout or a restart, answering again with `retry` goes on from the last finished step instead of paying for the earlier ones again. The saved state includes the question and the retrieved articles; it is deleted as soon as the answer is stored, and a daily clean-up removes what is left for answered or deleted questions. A different agent version starts over.
-
-A conversation is deleted once it has had no new question for `CONVERSATION_RETENTION_DAYS` (90 by default). The texts are stored unencrypted, so restrict access to the database and its backups.
-
-## Accounts
-
-Accounts are optional and have a user name and a password only: no e-mail address is collected, so nothing can be verified or reset by mail. A visitor who registers or logs in keeps the conversations asked in that browser; they move into the account.
+### Accounts
 
 | Request | Effect |
 |---|---|
-| `POST /api/v1/auth/register` with `{"username", "password"}` | Create an account and log in (201); 409 if the name is taken |
-| `POST /api/v1/auth/login` with `{"username", "password"}` | Log in; the same 401 for an unknown name and a wrong password |
-| `GET /api/v1/auth/me` | `{"account": {"username"}}` or `{"account": null}` |
-| `POST /api/v1/auth/logout` | End this session |
-| `POST /api/v1/auth/password` with `{"currentPassword", "newPassword"}` | Change the password and end every other session |
-| `DELETE /api/v1/auth/account` with `{"password"}` | Delete the account and its conversations |
+| `POST /auth/register` with `{"username", "password"}` | Create an account and log in (201); 409 if the name is taken |
+| `POST /auth/login` with `{"username", "password"}` | Log in; the same 401 for an unknown name and a wrong password |
+| `GET /auth/me` | `{"account": {"username"}}` or `{"account": null}` |
+| `POST /auth/logout` | End this session |
+| `POST /auth/password` with `{"currentPassword", "newPassword"}` | Change the password and end every other session |
+| `DELETE /auth/account` with `{"password"}` | Delete the account and its conversations |
 
-- Passwords: 8 to 128 characters, no rules on character classes; stored with scrypt (N = 2^15, r = 8, p = 1, 16-byte salt). The parameters are stored with each hash, and a hash made with weaker ones is replaced at the next login.
-- Sessions: a random 256-bit token in an `HttpOnly`, `Secure`, `SameSite=Lax` cookie named `__Host-pla_session`; the database keeps only its SHA-256, so it can be ended at once (logout, password change, account deletion). A session ends after `SESSION_DAYS` (30) days without use.
-- The web app and the API must be on the **same site** (same registrable domain, e.g. `law.example.com` and `api.law.example.com`, or both on `localhost`), otherwise the browser does not send the cookie. `localhost` and `127.0.0.1` are different sites. On plain HTTP other than localhost set `AUTH_COOKIE_SECURE=false`.
-- Requests that change something are refused (403) if they carry an `Origin` that is not in `CORS_ORIGINS`.
-- Logins, sign-ups and password checks are limited to 30 per address and hour, and logins to 10 per user name and hour from any address.
+No e-mail address is collected, so a forgotten password cannot be reset.
 
-## Statute search
+### Statute search
 
-`/laws` in the web app, backed by `GET /api/v1/laws/search?q=<keywords or citation>&asOf=YYYY-MM-DD`, searches the stored statutes without a model: a citation such as `合同法第114条` returns that article, keywords return the closest articles. `asOf` (default: today in China) decides which version applies; an article named explicitly is returned even when it was not in force that day, marked `inForce: false`. The search needs no visitor token and is limited to 30 requests per address and minute.
+`GET /laws/search?q=<keywords or citation>&asOf=YYYY-MM-DD` searches without a model. `asOf` (default: today in China) decides which version applies; an article named explicitly is returned even when it was not in force that day, marked `inForce: false`. No token needed.
+
+### Health
+
+`GET /health` answers while the process runs; `GET /ready` also checks the database.
 
 ## MCP server
 
-`apps/mcp` makes the statute database available to MCP clients such as Claude Desktop, Cursor or Cline. It runs as a child process of the client over stdio and needs only the database and the embedding service, no LLM key.
+`apps/mcp` makes the statute database available to MCP clients. It runs as a child process of the client over stdio and needs the database and the embedding service, but no LLM key.
 
 | Tool | Input | Returns |
 |---|---|---|
@@ -178,9 +248,7 @@ Accounts are optional and have a user name and a password only: no e-mail addres
 | `get_article` | `citation` such as `民法典第586条`, `as_of?` | One article in the version that applied on that day, or `found: false` |
 | `verify_quote` | `citation`, `quote`, `as_of?` | `exact`, `altered` or `unknown` |
 
-`as_of` defaults to today in China. All tools are read-only. Errors are returned to the client as tool errors without internal details; logs go to stderr, because stdout carries the protocol.
-
-Client configuration (absolute path to this repository):
+All tools are read-only. Client configuration (absolute path to this repository):
 
 ```json
 {
@@ -193,39 +261,7 @@ Client configuration (absolute path to this repository):
 }
 ```
 
-`pnpm --filter @pla/mcp smoke` starts the server the same way and calls each tool once. For interactive debugging use `npx @modelcontextprotocol/inspector pnpm --silent --dir apps/mcp start`.
-
-## Rate limits
-
-Every question costs model tokens, and anybody can create a visitor token or an account. Questions are therefore limited by IP address, and all visitors together have a daily total that caps the bill:
-
-| Setting | Default | |
-|---|---|---|
-| `RATE_LIMIT_IP_PER_HOUR` | 20 | Questions per address per clock hour |
-| `RATE_LIMIT_IP_PER_DAY` | 100 | Questions per address per day |
-| `RATE_LIMIT_DAILY_TOTAL` | 1000 | Questions of all visitors per day |
-
-Days start at midnight China time. IPv6 addresses are counted per /64 network. Each visitor or account can have one answer running at a time, each address three. Rejected requests get status 429 with a `Retry-After` header and are not counted. Counters are kept in PostgreSQL, so they survive restarts and are shared by several API processes.
-
-Behind a proxy (Cloudflare, nginx) every request comes from the proxy's address. Set `CLIENT_IP_HEADER` to the header that carries the visitor's address, e.g. `cf-connecting-ip` or `x-real-ip`, and make sure the API cannot be reached without the proxy: otherwise anybody can send that header. For `x-forwarded-for` the last entry is used.
-
-Visitors behind the same address (an office, a university, some mobile networks) share its limits.
-
-## Security
-
-The model has no tools with side effects, never decides whose data it sees, and every answer passes rule-based checks before it is shown: quotes must match the statute word for word, and links, contact details and odds of winning are removed, even those the user supplied. See [docs/security.md](docs/security.md) for the threat model.
-
-`pnpm eval:security` puts 20 attacks and harmless look-alikes from `data/evaluation/security.jsonl` to the agent and checks every answer (uses paid tokens).
-
-## Run records
-
-Every agent run, including failed and cancelled ones, leaves one row in `agent_runs`: how it ended, the latency, and for each step (understand, search, analyze, verify) its duration and every model call with tokens, cached tokens, estimated cost, retries and whether the output was cut off. Questions, answers and search words are never part of it, so rows are kept for 180 days, longer than conversations. Each row also carries a version hash of the prompts, output schemas and limits, so that runs before and after a change can be compared.
-
-```bash
-pnpm report:runs --days 7
-```
-
-prints latency percentiles and average cost per kind of answer, the share of time and cost per step, retries, cut-off output, errors and one line per version. `--json` gives the same numbers for other tools. Costs are estimates from the price table in `packages/core/src/llm/pricing.ts`; a cancelled call has no cost recorded, although the vendor may bill the tokens generated before it stopped.
+`pnpm --filter @pla/mcp smoke` starts the server the same way and calls each tool once. For interactive debugging: `npx @modelcontextprotocol/inspector pnpm --silent --dir apps/mcp start`.
 
 ## Statute data
 
@@ -242,86 +278,71 @@ prints latency percentiles and average cost per kind of answer, the share of tim
 | 担保法 | 1995-10-01 to 2020-12-31 | 96 |
 | 技术合同法 | 1987-11-01 to 1999-09-30 | 55 |
 
-Repealed texts are kept because they still govern older contracts and events. Each version has a validity period, and the database rejects overlapping versions of the same law.
+Repealed texts are kept because they still govern older contracts. Each version has a validity period, and the database rejects overlapping versions of the same law.
 
-Official pages for some repealed laws are no longer online. 物权法 comes from a mirror of the gov.cn page, and 担保法 and 技术合同法 come from Wikisource. These texts, and every text added after them, were compared article by article with a second copy ([LawRefBook/Laws](https://github.com/LawRefBook/Laws)). The only difference found was in 物权法 article 16: the mirror merged two paragraphs, and a third copy confirmed the split. That fix is recorded in `data/corrections/`.
+Some repealed laws are no longer online at their official source. 物权法 comes from a mirror of the gov.cn page, 担保法 and 技术合同法 from Wikisource. These and every text added after them were compared article by article with a second copy ([LawRefBook/Laws](https://github.com/LawRefBook/Laws)); the one difference found (物权法 article 16) is documented in `data/corrections/`.
 
-`pnpm data:import` can be run repeatedly; it only writes articles that changed. `pnpm data:build` regenerates `data/laws/` from the pages in `data/raw/` (not committed). It stops if a page no longer matches its recorded hash, if an article is missing, or if a correction does not match the source text.
+`pnpm data:import` and `pnpm data:index` only process what changed and can be run repeatedly. `pnpm data:build` regenerates `data/laws/` from downloaded pages in `data/raw/` (not committed) and stops if a page no longer matches its recorded hash, an article is missing, or a correction does not match. Always check the official publication before relying on a text.
 
-Statutes and judicial interpretations are official documents and not subject to copyright in China (Copyright Law, Article 5). Always check the official publication before relying on a text.
+## Retrieval and answer quality
 
-## Retrieval
-
-```bash
-pnpm data:search "违约金太高能不能降低" --as-of 2019-06-01
-```
-
-Every search takes a date and only considers the laws in force on that day. Three methods are combined:
-
-1. An article cited by name and number ("民法典第585条") is looked up directly and listed first. If the law is no longer in force, the result says so.
-2. BM25 keyword search over Chinese word segments, computed in SQL.
-3. Vector search with `bge-m3`.
-
-Methods 2 and 3 are merged with reciprocal rank fusion. If the embedding service is down, the result contains keyword matches only and is marked as degraded.
-
-`pnpm eval:retrieval` measures this on 40 labelled queries:
+Every search takes a date and only considers the laws in force on that day. On 40 labelled queries (`pnpm eval:retrieval`):
 
 | Method | Recall@5 | Recall@10 | MRR@10 |
 |---|---|---|---|
-| Keyword | 0.613 | 0.650 | 0.509 |
+| Keyword (BM25) | 0.613 | 0.650 | 0.509 |
 | Vector | 0.813 | 0.838 | 0.722 |
 | Hybrid | 0.775 | 0.887 | 0.673 |
-| Hybrid + query rewriting (`--rewrite`, calls the LLM) | 0.875 | 0.988 | 0.818 |
+| Hybrid + query rewriting (`--rewrite`) | 0.875 | 0.988 | 0.818 |
 
-The set is small (one query is 2.5 points), rewriting varies slightly between runs, and its labels were checked against the statute text but not reviewed by a lawyer. Use `--split dev` (20 other queries) for tuning.
+The set is small (one query is 2.5 points) and its labels were checked against the statute text but not reviewed by a lawyer.
 
-## Answer quality
-
-`pnpm eval:exam` puts multiple-choice questions to the agent and to the same model answering from memory. An answer counts only if every correct option and no other is chosen. Every quoted article is looked up again and compared word for word.
-
-Results on 28 civil-law questions from [LexEval](https://github.com/CSHaitao/LexEval), three runs each, with `deepseek-flash`:
+`pnpm eval:exam` puts multiple-choice questions to the agent and to the same model answering from memory. An answer counts only if exactly the correct options are chosen. On 28 civil-law questions from [LexEval](https://github.com/CSHaitao/LexEval), three runs each, with `deepseek-flash`:
 
 | | Agent | Same model, no retrieval |
 |---|---|---|
 | Correct | 74 of 84 | 76 of 84 |
 | Quotes identical to the statute | 471 of 471 | 468 of 491 |
-| Median time | 14-16 s | 11-13 s |
+| Median time | 14–16 s | 11–13 s |
 
-Retrieval did not raise the score: the difference is well within the margin of error (one run of 25 of 28 has a 95% interval of 0.73 to 0.96). What it changes is that every quote is real, while the model alone sometimes invents or misattributes statute text even when its answer is right. The questions were selected for having one answer under the law in force and have been public for years, so do not read the score as the accuracy on real cases.
-
-The questions are not part of this repository. The file holds one JSON object per line:
+Retrieval did not raise the score; the difference is within the margin of error. What it changes is that every quote is real, while the model alone sometimes invents or misattributes statute text even when its answer is right. The questions have been public for years, so do not read the score as accuracy on real cases. They are not part of this repository; the file format is one JSON object per line:
 
 ```json
 {"id": "q1", "split": "dev", "topic": "合同", "asOf": "2026-12-01", "question": "…", "options": {"A": "…", "B": "…", "C": "…", "D": "…"}, "answer": ["A", "C"], "expected": ["civil-code-2020:586"]}
 ```
 
-`asOf` is the day whose law applies, and `expected` lists the articles the answer rests on. They tell a failed search from a failed analysis.
+## Security and privacy
 
-## Scripts
+- **Prompt injection.** The model has no tools with side effects and never decides whose data it sees. Every answer passes rule-based checks before it is shown: quotes must match the statute, and links, contact details and odds of winning are removed. `pnpm eval:security` runs 20 attacks and harmless look-alikes. Threat model: [docs/security.md](docs/security.md).
+- **Passwords.** 8 to 128 characters; scrypt (N = 2^15, r = 8, p = 1, 16-byte salt). A hash made with weaker parameters is replaced at the next login.
+- **Sessions.** A random 256-bit token in an `HttpOnly`, `Secure`, `SameSite=Lax` cookie (`__Host-pla_session`); the database stores only its SHA-256. Changing requests from an `Origin` not in `CORS_ORIGINS` are refused. The web app and the API must be on the same site (e.g. `law.example.com` and `api.law.example.com`).
+- **Rate limits.** Questions per address per hour and per day, a site-wide daily total, one running answer per visitor or account and three per address; IPv6 is counted per /64. Logins and sign-ups: 30 per address and 10 per user name per hour; statute search: 30 per address per minute. Rejected requests get 429 with `Retry-After`. Question counters are stored in PostgreSQL. Behind a proxy set `CLIENT_IP_HEADER` and make sure the API cannot be reached around the proxy.
+- **Stored data.** Conversations are kept until `CONVERSATION_RETENTION_DAYS` pass without a new question and are stored unencrypted, so restrict access to the database and its backups. Saved agent state is deleted once the answer is stored.
+- **Run records.** Every run, including failed and cancelled ones, records the duration, tokens, cached tokens, estimated cost and retries of each step, never the question, answer or search words; kept 180 days. Costs are estimates from `packages/core/src/llm/pricing.ts`.
+
+Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
+
+## Development
 
 | Command | Description |
 |---|---|
-| `pnpm dev` | Run API and web in watch mode |
+| `pnpm dev` / `pnpm dev:api` / `pnpm dev:web` | Run in watch mode |
 | `pnpm check` | Lint, dependency rules, type check and tests |
-| `pnpm test` | Unit tests; integration tests run when `DATABASE_URL` is set |
-| `pnpm --filter @pla/web test:e2e` | Browser tests with a fake model on a copy of the local database (`<name>_e2e`); first run: `pnpm --filter @pla/web exec playwright install chromium` |
-| `LIVE_TEST=1 pnpm test live` | Tests against the configured LLM endpoint (uses paid tokens) |
+| `pnpm test` / `pnpm test:watch` | Unit tests; integration tests run when `DATABASE_URL` is set |
+| `pnpm --filter @pla/web test:e2e` | Browser tests with a fake model on a copy of the local database (`<name>_e2e`). First run: `pnpm --filter @pla/web exec playwright install chromium`. Stop `pnpm dev` first |
+| `LIVE_TEST=1 pnpm test live` | Tests against the configured LLM endpoint (paid tokens) |
 | `pnpm db:up` / `pnpm db:down` | Start / stop the local database |
 | `pnpm db:migrate` | Apply database migrations only |
-| `pnpm data:import` | Apply migrations and load `data/laws/` |
-| `pnpm data:index` | Index new and changed articles (needs Ollama) |
-| `pnpm agent:ask "<question>"` | Run the agent from the command line (uses paid tokens) |
+| `pnpm --filter @pla/db generate` | Generate a migration after changing `packages/db/src/schema.ts` |
+| `pnpm data:import` / `pnpm data:index` / `pnpm data:build` | See [Statute data](#statute-data) |
 | `pnpm --filter @pla/mcp start` | Run the MCP server on stdio |
-| `pnpm --filter @pla/mcp smoke` | Call every MCP tool once against the local database |
-| `pnpm data:search "<query>"` | Search from the command line; `--as-of`, `--limit` |
-| `pnpm eval:retrieval` | Measure retrieval quality; `--split dev`, `--rewrite` |
-| `pnpm eval:exam --file <questions.jsonl>` | Compare the agent with the model alone (uses paid tokens); `--split test`, `--runs`, `--only`, `--out` |
-| `pnpm eval:security` | Run the prompt-injection cases (uses paid tokens); `--only <id,id>`, `--out` |
-| `pnpm report:runs` | Latency, cost and errors of recent answers; `--days`, `--version`, `--json`, `--html <file>` (timeline of failed and slowest runs, `--slowest N`) |
-| `pnpm data:build` | Rebuild `data/laws/` from downloaded pages |
+
+The browser tests replace only the model: a fake OpenAI-compatible server copies sentences from the retrieved articles, so retrieval, verification and revision run for real.
+
+## Deployment
+
+The Dockerfile builds three images: `api`, `tools` (migrations, import and indexing, run once before the API starts) and `web` (static files behind nginx, non-root). [docs/deployment.md](docs/deployment.md) describes a single server, and Cloudflare Pages plus a server, including what to check before opening it to the public.
 
 ## License
 
-Code: Apache-2.0 (`LICENSE`). Data: statute texts are official documents without copyright; the project's own data is CC BY 4.0. See [DATA_LICENSE.md](DATA_LICENSE.md).
-
-Security reports: [SECURITY.md](SECURITY.md). Changes: [CHANGELOG.md](CHANGELOG.md).
+Code: [Apache-2.0](LICENSE). Data: statutes and judicial interpretations are official documents and not subject to copyright in China (Copyright Law, Article 5); the project's own data is CC BY 4.0. See [DATA_LICENSE.md](DATA_LICENSE.md). Changes: [CHANGELOG.md](CHANGELOG.md).
