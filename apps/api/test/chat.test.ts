@@ -32,6 +32,7 @@ function memoryStore(turns: ConversationTurn[] = [], overrides: Partial<Conversa
       return true;
     },
     remove: async () => false,
+    transfer: async () => 0,
     removeExpired: async () => 0,
     ...overrides,
   };
@@ -53,7 +54,8 @@ function appWith(
     conversations: createConversationService(store, 90),
     rateLimiter,
     laws: { search: unusedSearch },
-    chatOptions: { clientIpHeader, ...(heartbeatMs === undefined ? {} : { heartbeatMs }) },
+    // Cancelled as soon as the client leaves, as these tests expect; reconnecting is tested separately.
+    chatOptions: { clientIpHeader, reconnectGraceMs: 0, ...(heartbeatMs === undefined ? {} : { heartbeatMs }) },
   });
 }
 

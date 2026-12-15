@@ -3,8 +3,8 @@ import { AnswerSchema } from "./answer";
 import { StepSchema } from "./chat";
 
 /**
- * Secret that stands for one browser; there are no accounts. Whoever knows it can read the conversations,
- * so it travels in the `Authorization: Bearer` header, never in a URL.
+ * Secret that stands for one browser when nobody is logged in. Whoever knows it can read the conversations,
+ * so it travels in the `Authorization: Bearer` header, never in a URL. A logged-in session takes precedence.
  */
 export const VisitorTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{32,128}$/);
 

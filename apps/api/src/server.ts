@@ -5,6 +5,7 @@ import { todayInChina } from "@pla/core/law";
 import { createLLMProvider } from "@pla/core/llm";
 import { createEmbedderFromEnv, createRetriever } from "@pla/core/retrieval";
 import {
+  createAccountStore,
   createArticleStore,
   createCheckpointer,
   createConversationStore,
@@ -17,6 +18,7 @@ import {
 } from "@pla/db";
 import pkg from "../package.json" with { type: "json" };
 import { createApp } from "./app";
+import { createAuthService } from "./services/auth";
 import { createChatService } from "./services/chat";
 import { createConversationService } from "./services/conversations";
 import { createLawService } from "./services/laws";
@@ -30,7 +32,9 @@ const conversations = createConversationStore(db);
 const runs = createRunStore(db);
 /** Runs hold no conversation content, so they are kept longer than conversations, for trends. */
 const RUN_RETENTION_DAYS = 180;
-const rateLimiter = createRateLimiter(createRateLimitStore(db), {
+const counters = createRateLimitStore(db);
+const auth = createAuthService(createAccountStore(db), conversations, counters, { sessionDays: env.SESSION_DAYS });
+const rateLimiter = createRateLimiter(counters, {
   ipPerHour: env.RATE_LIMIT_IP_PER_HOUR,
   ipPerDay: env.RATE_LIMIT_IP_PER_DAY,
   dailyTotal: env.RATE_LIMIT_DAILY_TOTAL,
@@ -65,6 +69,7 @@ const app = createApp({
   laws: createLawService(retriever, todayInChina),
   rateLimiter,
   chatOptions: { clientIpHeader: env.CLIENT_IP_HEADER },
+  auth: { service: auth, cookie: { secure: env.AUTH_COOKIE_SECURE, days: env.SESSION_DAYS } },
 });
 
 const server = serve({ fetch: app.fetch, port: env.API_PORT }, (info) => {
@@ -76,6 +81,8 @@ async function cleanUp(): Promise<void> {
     const removed = await conversations.removeExpired(env.CONVERSATION_RETENTION_DAYS);
     if (removed > 0) console.log(`[api] deleted ${removed} expired conversations`);
     await rateLimiter.removeOld();
+    const sessions = await auth.removeExpired();
+    if (sessions > 0) console.log(`[api] deleted ${sessions} expired sessions`);
     const oldRuns = await runs.removeOld(new Date(Date.now() - RUN_RETENTION_DAYS * 24 * 60 * 60 * 1000));
     if (oldRuns > 0) console.log(`[api] deleted ${oldRuns} old run records`);
     const stale = await removeStaleCheckpoints(pool);

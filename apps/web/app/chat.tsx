@@ -4,6 +4,7 @@ import { CHAT_LIMITS } from "@pla/shared";
 import Link from "next/link";
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useChat } from "../lib/use-chat";
+import { AccountLink } from "./account-link";
 import { ApiStatus } from "./api-status";
 import styles from "./chat.module.css";
 import { History } from "./history";
@@ -77,6 +78,7 @@ export function Chat() {
             新对话
           </button>
         )}
+        <AccountLink />
       </header>
 
       <main
@@ -153,7 +155,7 @@ export function Chat() {
           </button>
         )}
         <p className={styles.disclaimer}>
-          回答由 AI 生成，不构成法律意见，重要决定请咨询律师。对话会保存在服务器上，可以在“历史对话”中删除，请勿输入身份证号、银行卡号等敏感信息。
+          回答由 AI 生成，不构成法律意见，重要决定请咨询律师。对话会保存在服务器上，可以在“历史对话”中删除，登录后可在其他设备查看，请勿输入身份证号、银行卡号等敏感信息。
         </p>
       </form>
     </div>

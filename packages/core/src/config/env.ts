@@ -56,6 +56,12 @@ export const EnvSchema = z.object({
   // Conversations hold personal facts, so they are deleted after this many days without a new question.
   CONVERSATION_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(90),
 
+  // Logged-in browsers stay logged in for this many days without use.
+  SESSION_DAYS: z.coerce.number().int().min(1).max(365).default(30),
+  // The session cookie is Secure (HTTPS only; browsers also accept it on http://localhost). Turn off only for
+  // a plain-HTTP setup on another host, e.g. a LAN address, where logging in would otherwise silently fail.
+  AUTH_COOKIE_SECURE: boolFromEnv.default(true),
+
   // Every question costs money, and without accounts the IP address is the only thing a visitor cannot
   // change freely. The daily total caps the bill even if many addresses are used.
   RATE_LIMIT_IP_PER_HOUR: z.coerce.number().int().positive().default(20),

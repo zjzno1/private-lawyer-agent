@@ -25,6 +25,8 @@ export interface ConversationStore {
   saveAnswer(turn: OpenTurn, answer: Answer, steps: Step[]): Promise<boolean>;
   /** Deletes the conversation with all its turns. Returns false if there was none. */
   remove(ownerHash: string, id: string): Promise<boolean>;
+  /** Gives every conversation of one owner to another, e.g. a visitor's to the account they log in to. */
+  transfer(fromOwner: string, toOwner: string): Promise<number>;
   /** Deletes what has not been used for `days` days. Returns the number of conversations deleted. */
   removeExpired(days: number): Promise<number>;
 }
@@ -110,6 +112,15 @@ export function createConversationStore(db: Database): ConversationStore {
     async remove(ownerHash, id) {
       const { rowCount } = await db.delete(conversations).where(owned(ownerHash, id));
       return rowCount === 1;
+    },
+
+    async transfer(fromOwner, toOwner) {
+      if (fromOwner === toOwner) return 0;
+      const { rowCount } = await db
+        .update(conversations)
+        .set({ ownerHash: toOwner })
+        .where(eq(conversations.ownerHash, fromOwner));
+      return rowCount ?? 0;
     },
 
     async removeExpired(days) {

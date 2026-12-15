@@ -26,6 +26,7 @@ export const Message = memo(function Message({ message, onRetry }: Props) {
     <li className={styles.assistant} aria-busy={running}>
       <span className={styles.srOnly}>助手：</span>
       {running && (steps.length === 0 ? <p className={styles.pending}>正在连接…</p> : <Steps steps={steps} running />)}
+      {running && message.reconnecting && <p className={styles.note}>网络中断，正在重新连接，回答在服务器上继续进行…</p>}
       {answer && <Answer answer={answer} />}
       {answer?.kind === "research" && (
         <details className={styles.process}>

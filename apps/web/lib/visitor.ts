@@ -7,8 +7,9 @@ function createToken(): string {
 }
 
 /**
- * The secret that identifies this browser to the API. Read on every call, so that tabs opened at the same
- * time settle on one token. If storage is blocked, conversations last until the page is closed.
+ * The secret that identifies this browser to the API when nobody is logged in. Read on every call, so that
+ * tabs opened at the same time settle on one token. If storage is blocked, conversations last until the page
+ * is closed.
  */
 export function visitorToken(): string {
   try {
@@ -19,5 +20,18 @@ export function visitorToken(): string {
     return token;
   } catch {
     return (fallback ??= createToken());
+  }
+}
+
+/**
+ * Starts a new anonymous identity, after logging out or deleting the account: whoever uses this browser
+ * next must not continue as the previous visitor.
+ */
+export function resetVisitorToken(): void {
+  fallback = undefined;
+  try {
+    localStorage.removeItem(KEY);
+  } catch {
+    // Storage blocked: the in-memory token was the only one.
   }
 }

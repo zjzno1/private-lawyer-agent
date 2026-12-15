@@ -77,6 +77,8 @@ function analyze(messages: Message[]): object {
   };
 }
 
+const SLOW_MS = 5_000;
+
 function reply(res: ServerResponse, status: number, body: object): void {
   res.writeHead(status, { "Content-Type": "application/json" });
   res.end(JSON.stringify(body));
@@ -97,7 +99,10 @@ createServer(async (req, res) => {
   const body = await readJson(req);
   const messages = body.messages ?? [];
   const system = messages[0]?.content ?? "";
-  const answer = system.startsWith("你负责分析用户的法律问题") ? understand(messages) : analyze(messages);
+  const understanding = system.startsWith("你负责分析用户的法律问题");
+  // A slow analysis, so that a test can drop the connection or reload while the answer is being written.
+  if (!understanding && lastQuestion(messages).includes("慢慢")) await new Promise((r) => setTimeout(r, SLOW_MS));
+  const answer = understanding ? understand(messages) : analyze(messages);
   const content = JSON.stringify(answer);
   const usage = { prompt_tokens: 1000, completion_tokens: 200, total_tokens: 1200 };
   const base = { id: "fake", created: Math.floor(Date.now() / 1000), model: body.model ?? "fake" };

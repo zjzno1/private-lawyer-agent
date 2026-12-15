@@ -116,7 +116,7 @@ Answers are shown only after verification, so the stream carries progress steps 
 
 Questions and answers are stored in PostgreSQL, so a conversation survives a reload and can be continued later.
 
-There are no accounts. The browser creates a random token and sends it with every request; the server stores only its SHA-256. Whoever has the token can read and delete the conversations, and a lost token cannot be recovered. To everybody else a conversation looks as if it did not exist.
+Without an account, the browser creates a random token and sends it with every request; the server stores only its SHA-256. Whoever has the token can read and delete the conversations, and a lost token cannot be recovered. To everybody else a conversation looks as if it did not exist. With an account (next section) the conversations belong to the account instead.
 
 | Request | Effect |
 |---|---|
@@ -127,11 +127,42 @@ There are no accounts. The browser creates a random token and sends it with ever
 | `GET /api/v1/conversations/:id` | All questions and answers |
 | `DELETE /api/v1/conversations/:id` | Delete the conversation for good |
 
-The history given to the model (the last ten questions) comes from the database, not from the client. Stopping an answer or closing the page cancels the run and keeps the question.
+The history given to the model (the last ten questions) comes from the database, not from the client.
+
+### Reconnecting
+
+An answer runs on the server apart from the connection that asked for it. Every SSE event has an id `<run>:<seq>`, so a client whose connection drops asks for the events after the last one it saw and gets the rest, without paying for the answer again. The web app does this by itself, waits while the browser is offline, and treats 45 seconds without data (three missed heartbeats) as a dead connection.
+
+| Request | Effect |
+|---|---|
+| `GET /api/v1/runs/:run/events?after=<seq>` | The events after `seq`, then the rest live; `Last-Event-ID: <run>:<seq>` works too |
+| `GET /api/v1/runs?conversationId=<id>` | The answer still being written for a conversation, e.g. after a reload |
+| `POST /api/v1/runs/:run/cancel` | Stop the answer (the stop button) |
+
+Without an account, an answer nobody is listening to is cancelled after 30 seconds: visitors who leave rarely come back, and every minute costs money. With an account it goes on to the end and is in the conversation when the user comes back, on any device. Finished runs are kept in memory for five minutes. Runs live in the API process, so with several API processes a reconnect has to reach the same one (sticky sessions).
 
 While a question is being answered, the agent's state is saved after every step (LangGraph checkpoints in the tables `checkpoints`, `checkpoint_blobs` and `checkpoint_writes`, created by `pnpm db:migrate`). If the answer fails half-way, for example on a timeout or a restart, answering again with `retry` goes on from the last finished step instead of paying for the earlier ones again. The saved state includes the question and the retrieved articles; it is deleted as soon as the answer is stored, and a daily clean-up removes what is left for answered or deleted questions. A different agent version starts over.
 
 A conversation is deleted once it has had no new question for `CONVERSATION_RETENTION_DAYS` (90 by default). The texts are stored unencrypted, so restrict access to the database and its backups.
+
+## Accounts
+
+Accounts are optional and have a user name and a password only: no e-mail address is collected, so nothing can be verified or reset by mail. A visitor who registers or logs in keeps the conversations asked in that browser; they move into the account.
+
+| Request | Effect |
+|---|---|
+| `POST /api/v1/auth/register` with `{"username", "password"}` | Create an account and log in (201); 409 if the name is taken |
+| `POST /api/v1/auth/login` with `{"username", "password"}` | Log in; the same 401 for an unknown name and a wrong password |
+| `GET /api/v1/auth/me` | `{"account": {"username"}}` or `{"account": null}` |
+| `POST /api/v1/auth/logout` | End this session |
+| `POST /api/v1/auth/password` with `{"currentPassword", "newPassword"}` | Change the password and end every other session |
+| `DELETE /api/v1/auth/account` with `{"password"}` | Delete the account and its conversations |
+
+- Passwords: 8 to 128 characters, no rules on character classes; stored with scrypt (N = 2^15, r = 8, p = 1, 16-byte salt). The parameters are stored with each hash, and a hash made with weaker ones is replaced at the next login.
+- Sessions: a random 256-bit token in an `HttpOnly`, `Secure`, `SameSite=Lax` cookie named `__Host-pla_session`; the database keeps only its SHA-256, so it can be ended at once (logout, password change, account deletion). A session ends after `SESSION_DAYS` (30) days without use.
+- The web app and the API must be on the **same site** (same registrable domain, e.g. `law.example.com` and `api.law.example.com`, or both on `localhost`), otherwise the browser does not send the cookie. `localhost` and `127.0.0.1` are different sites. On plain HTTP other than localhost set `AUTH_COOKIE_SECURE=false`.
+- Requests that change something are refused (403) if they carry an `Origin` that is not in `CORS_ORIGINS`.
+- Logins, sign-ups and password checks are limited to 30 per address and hour, and logins to 10 per user name and hour from any address.
 
 ## Statute search
 
@@ -166,7 +197,7 @@ Client configuration (absolute path to this repository):
 
 ## Rate limits
 
-Every question costs model tokens, and without accounts anybody can create a token. Questions are therefore limited by IP address, and all visitors together have a daily total that caps the bill:
+Every question costs model tokens, and anybody can create a visitor token or an account. Questions are therefore limited by IP address, and all visitors together have a daily total that caps the bill:
 
 | Setting | Default | |
 |---|---|---|
@@ -174,7 +205,7 @@ Every question costs model tokens, and without accounts anybody can create a tok
 | `RATE_LIMIT_IP_PER_DAY` | 100 | Questions per address per day |
 | `RATE_LIMIT_DAILY_TOTAL` | 1000 | Questions of all visitors per day |
 
-Days start at midnight China time. IPv6 addresses are counted per /64 network. Each visitor can have one answer running at a time, each address three. Rejected requests get status 429 with a `Retry-After` header and are not counted. Counters are kept in PostgreSQL, so they survive restarts and are shared by several API processes.
+Days start at midnight China time. IPv6 addresses are counted per /64 network. Each visitor or account can have one answer running at a time, each address three. Rejected requests get status 429 with a `Retry-After` header and are not counted. Counters are kept in PostgreSQL, so they survive restarts and are shared by several API processes.
 
 Behind a proxy (Cloudflare, nginx) every request comes from the proxy's address. Set `CLIENT_IP_HEADER` to the header that carries the visitor's address, e.g. `cf-connecting-ip` or `x-real-ip`, and make sure the API cannot be reached without the proxy: otherwise anybody can send that header. For `x-forwarded-for` the last entry is used.
 

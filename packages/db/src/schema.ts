@@ -122,7 +122,10 @@ export const conversations = pgTable(
   "conversations",
   {
     id: uuid().primaryKey().defaultRandom(),
-    /** SHA-256 of the visitor token. The token itself is never stored, so a leaked table opens nothing. */
+    /**
+     * Whose conversation this is: `user:<id>` for an account, otherwise the SHA-256 of the visitor token. The
+     * token itself is never stored, so a leaked table opens nothing.
+     */
     ownerHash: text("owner_hash").notNull(),
     title: text().notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -189,4 +192,31 @@ export const agentRuns = pgTable(
     spans: jsonb().$type<NodeSpan[]>().notNull(),
   },
   (t) => [index("agent_runs_created").on(t.createdAt)],
+);
+
+export const users = pgTable("users", {
+  id: uuid().primaryKey().defaultRandom(),
+  /** Lower case; see UsernameSchema. */
+  username: text().notNull().unique(),
+  /** scrypt with its parameters, e.g. `scrypt$15$8$1$<salt>$<hash>`, so that the cost can be raised later. */
+  passwordHash: text("password_hash").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * Logged-in browsers. The cookie holds a random token and only its SHA-256 is stored, so a leaked table
+ * logs nobody in. Deleting a row logs that browser out at once, which a signed token (JWT) could not do.
+ */
+export const sessions = pgTable(
+  "sessions",
+  {
+    tokenHash: text("token_hash").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Moved forward while the session is used; see the session lifetime in the API. */
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("sessions_user").on(t.userId), index("sessions_expires").on(t.expiresAt)],
 );

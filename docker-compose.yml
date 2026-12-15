@@ -68,6 +68,8 @@ services:
       CORS_ORIGINS: ${PUBLIC_WEB_URL:-http://localhost:8080}
       # Behind Cloudflare: cf-connecting-ip. Behind another proxy: x-forwarded-for. Empty: the connection.
       CLIENT_IP_HEADER: ${CLIENT_IP_HEADER:-}
+      SESSION_DAYS: ${SESSION_DAYS:-30}
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-true}
       RATE_LIMIT_IP_PER_HOUR: ${RATE_LIMIT_IP_PER_HOUR:-20}
       RATE_LIMIT_IP_PER_DAY: ${RATE_LIMIT_IP_PER_DAY:-100}
       RATE_LIMIT_DAILY_TOTAL: ${RATE_LIMIT_DAILY_TOTAL:-1000}

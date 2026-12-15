@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 
-const API = "http://127.0.0.1:8797/api/v1";
+export const API = "http://localhost:8797/api/v1";
 
 /** Asks a question in the chat and waits until the answer has been stored. */
 export async function ask(page: Page, question: string): Promise<void> {

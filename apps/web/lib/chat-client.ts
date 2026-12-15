@@ -1,4 +1,5 @@
 import {
+  ActiveRunSchema,
   ApiErrorSchema,
   ChatEventSchema,
   ConversationListSchema,
@@ -10,7 +11,7 @@ import {
   type ConversationList,
 } from "@pla/shared";
 import { API_BASE_URL } from "./config";
-import { readSseData } from "./sse";
+import { readSse } from "./sse";
 import { visitorToken } from "./visitor";
 
 export class ChatRequestError extends Error {
@@ -20,9 +21,14 @@ export class ChatRequestError extends Error {
   }
 }
 
-async function request(path: string, init: RequestInit = {}): Promise<Response> {
+/**
+ * Calls the API. The visitor token goes in every request and the session cookie too (`credentials`); the
+ * server uses the session when there is one.
+ */
+export async function request(path: string, init: RequestInit = {}): Promise<Response> {
   const res = await fetch(`${API_BASE_URL}/api/v1${path}`, {
     ...init,
+    credentials: "include",
     headers: { ...init.headers, Authorization: `Bearer ${visitorToken()}` },
   });
   if (res.ok) return res;
@@ -33,22 +39,66 @@ async function request(path: string, init: RequestInit = {}): Promise<Response> 
   );
 }
 
-/** Streams one answer. Throws if the request is rejected or the stream ends without a final event. */
-export async function* streamChat(body: ChatBody, signal: AbortSignal): AsyncGenerator<ChatEvent> {
-  const res = await request("/chat", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    signal,
-  });
-  if (!res.body) throw new Error("Response has no body");
+/** The connection ended before the answer did. The answer may still be running on the server. */
+export class StreamInterruptedError extends Error {
+  override name = "StreamInterruptedError";
+}
 
-  for await (const data of readSseData(res.body)) {
+export interface StreamedEvent {
+  event: ChatEvent;
+  /** From the SSE id `<run>:<seq>`: what is needed to reconnect. */
+  runId?: string;
+  seq?: number;
+}
+
+/** Three missed heartbeats. */
+const IDLE_MS = 45_000;
+
+async function* readEvents(res: Response): AsyncGenerator<StreamedEvent> {
+  if (!res.body) throw new StreamInterruptedError("Response has no body");
+  for await (const { id, data } of readSse(res.body, { idleMs: IDLE_MS })) {
     const event = ChatEventSchema.parse(JSON.parse(data));
-    yield event;
+    const [runId, seq] = id?.split(":") ?? [];
+    yield { event, ...(runId && seq ? { runId, seq: Number(seq) } : {}) };
     if (event.type === "done" || event.type === "error") return;
   }
-  throw new Error("Stream ended before completion");
+  throw new StreamInterruptedError("Stream ended before completion");
+}
+
+/** Streams one answer. Throws if the request is rejected or the stream ends without a final event. */
+export async function* streamChat(body: ChatBody, signal: AbortSignal): AsyncGenerator<StreamedEvent> {
+  yield* readEvents(
+    await request("/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal,
+    }),
+  );
+}
+
+/** Goes on with an answer after the events up to `after`. */
+export async function* resumeRun(runId: string, after: number, signal: AbortSignal): AsyncGenerator<StreamedEvent> {
+  yield* readEvents(await request(`/runs/${encodeURIComponent(runId)}/events?after=${after}`, { signal }));
+}
+
+/** The answer still being written for a conversation, if any. */
+export async function findActiveRun(conversationId: string, signal: AbortSignal): Promise<string | undefined> {
+  try {
+    const res = await request(`/runs?conversationId=${encodeURIComponent(conversationId)}`, { signal });
+    return ActiveRunSchema.parse(await res.json()).runId;
+  } catch (err) {
+    if (err instanceof ChatRequestError && err.error.code === "not_found") return undefined;
+    throw err;
+  }
+}
+
+/**
+ * Stops an answer on the server. Closing the connection is not enough any more: the server keeps answers
+ * going so that a client can reconnect. `keepalive` lets the request finish even if the page is closing.
+ */
+export async function cancelRun(runId: string): Promise<void> {
+  await request(`/runs/${encodeURIComponent(runId)}/cancel`, { method: "POST", keepalive: true }).catch(() => undefined);
 }
 
 export async function listConversations(signal: AbortSignal): Promise<ConversationList> {

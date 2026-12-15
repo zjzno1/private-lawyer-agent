@@ -65,6 +65,8 @@ The web app is a static export, so Cloudflare Pages can serve it.
 3. Build output directory: `apps/web/out`
 4. Environment variables: `NODE_VERSION=24`, `NEXT_PUBLIC_API_BASE_URL=https://api.law.example.com`. The address is written into the pages at build time; change it and rebuild.
 
+Give the Pages project a custom domain on the same site as the API, e.g. `law.example.com` for the pages and `api.law.example.com` for the API. On `*.pages.dev` the two are different sites, and browsers do not send the login cookie to the API: everything else works, logging in does not.
+
 On the server run everything except `web` (`docker compose --profile app up -d --build postgres setup api`, plus Ollama), with `PUBLIC_WEB_URL` set to the Pages address so the API accepts requests from it.
 
 ## 3. Behind Cloudflare
@@ -74,7 +76,8 @@ Proxy the API host through Cloudflare (orange cloud):
 - `CLIENT_IP_HEADER=cf-connecting-ip`, otherwise every visitor shares Cloudflare's addresses and the rate limits.
 - Allow connections to the server only from [Cloudflare's IP ranges](https://www.cloudflare.com/ips/), for example with the firewall of your provider. If the API can be reached directly, anybody can send a made-up `cf-connecting-ip` and escape the rate limits.
 - Answers stream as server-sent events for up to three minutes. Cloudflare closes a proxied connection that stays silent for about 100 seconds; the API sends a comment every 15 seconds to prevent that, and sets `X-Accel-Buffering: no` for proxies that buffer.
-- Cache nothing under `/api/v1/chat` and `/api/v1/conversations`; the API already sends `Cache-Control: no-store` there. Statute searches are marked `private`.
+- Cache nothing under `/api/v1/chat`, `/api/v1/runs`, `/api/v1/conversations` and `/api/v1/auth`; the API already sends `Cache-Control: no-store` there. Statute searches are marked `private`.
+- Run one API process, or make reconnects reach the process that runs the answer (sticky sessions): answers in progress live in the process's memory.
 
 ## 4. Operating it
 

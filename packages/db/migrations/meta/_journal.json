@@ -43,6 +43,13 @@
       "when": 1797236539217,
       "tag": "0005_agent-runs",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797346388368,
+      "tag": "0006_accounts",
+      "breakpoints": true
     }
   ]
 }

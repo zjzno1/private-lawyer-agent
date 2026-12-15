@@ -1,9 +1,11 @@
 import pg from "pg";
+import { applyMigrations } from "./migrations";
 
 /**
  * Creates "<database>_e2e" as a copy of the configured database, statutes and search index included, so that
  * browser tests never write conversations or run records into the database people use. An existing copy is
- * kept unless --fresh is given. Prints the copy's connection string.
+ * kept unless --fresh is given, and brought up to the current schema either way: a copy made before a new
+ * migration would otherwise lack its tables. Prints the copy's connection string.
  *
  *   pnpm --filter @pla/db copy-for-tests [--fresh]
  */
@@ -33,6 +35,12 @@ try {
     console.error(`[db] created ${copy} from ${name}`);
   }
   url.pathname = `/${copy}`;
+  const pool = new pg.Pool({ connectionString: url.toString(), max: 1 });
+  try {
+    await applyMigrations(pool);
+  } finally {
+    await pool.end();
+  }
   console.log(url.toString());
 } finally {
   await admin.end();

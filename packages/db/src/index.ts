@@ -1,3 +1,10 @@
+export {
+  accountOwner,
+  createAccountStore,
+  type AccountStore,
+  type StoredSession,
+  type StoredUser,
+} from "./accounts";
 export { createCheckpointer, removeStaleCheckpoints, setupCheckpointer } from "./checkpoints";
 export { createArticleStore, listUnindexed, saveArticleIndex, type ArticleIndexInput } from "./article-store";
 export { createDatabase, migrateDatabase, type Database } from "./client";

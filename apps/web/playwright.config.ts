@@ -69,7 +69,9 @@ export default defineConfig({
     {
       command: `pnpm exec next dev --port ${PORTS.web}`,
       url: `http://localhost:${PORTS.web}`,
-      env: { NEXT_PUBLIC_API_BASE_URL: `http://127.0.0.1:${PORTS.api}` },
+      // "localhost", like the page: 127.0.0.1 would be another site, and the login cookie (SameSite=Lax)
+      // would not be sent to it.
+      env: { NEXT_PUBLIC_API_BASE_URL: `http://localhost:${PORTS.api}` },
       reuseExistingServer: false,
       timeout: 120_000,
     },

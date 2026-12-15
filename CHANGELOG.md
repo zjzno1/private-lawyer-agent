@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Optional accounts with a user name and a password (scrypt), server-side sessions in an `HttpOnly` cookie, password change that ends other sessions, and account deletion. Conversations asked before logging in move into the account.
+- Reconnecting to an answer: answers run apart from the connection, events are numbered, and `GET /api/v1/runs/:run/events?after=<seq>` sends what was missed. The web app reconnects by itself. With an account, an answer goes on after the page is closed.
+- Stop button cancels on the server (`POST /api/v1/runs/:run/cancel`).
+
+### Changed
+
+- Closing the page no longer cancels an answer at once: a visitor's answer is cancelled after 30 seconds without a listener.
+- `copy-for-tests` brings an existing test copy up to the current schema.
+
 ## [0.1.0] - 2026-12-15
 
 First public release.
@@ -21,4 +34,5 @@ First public release.
 - Docker images and a Compose setup that starts the database, imports and indexes the statutes, and runs the API and the web app.
 - Browser tests with a fake model on a copy of the local database.
 
+[Unreleased]: https://github.com/zjzno1/private-lawyer-agent/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/zjzno1/private-lawyer-agent/releases/tag/v0.1.0
