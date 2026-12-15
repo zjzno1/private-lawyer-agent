@@ -182,7 +182,8 @@ it("closedBookContestant asks the same question without any statute text", async
   const llm = new FakeProvider([reply]);
   const result = await closedBookContestant(llm, retriever)(testCase);
   expect(result).toMatchObject({ choice: "AC", quotes: { total: 1, altered: 1 } });
-  expect(llm.requests[0]?.thinking).toBe("low");
+  // Same thinking budget as the agent, so that only the retrieval differs.
+  expect(llm.requests[0]).toMatchObject({ thinking: "low", maxTokens: 12_000, timeoutMs: 120_000 });
   const sent = JSON.stringify(llm.requests[0]?.messages);
   expect(sent).toContain("上限是百分之二十");
   expect(sent).not.toContain(TEXT);

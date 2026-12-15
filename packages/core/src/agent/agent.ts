@@ -3,7 +3,7 @@ import { Annotation, END, START, StateGraph, type LangGraphRunnableConfig } from
 import type { Answer, ChatTurn, NodeName, ResearchAnswer, SpanDetail, Step } from "@pla/shared";
 import { z } from "zod";
 import { formatArticleLabel, formatQuoteLabel } from "../law/index";
-import { addUsage, structuredOutput, type LLMProvider, type Usage } from "../llm/index";
+import { addUsage, structuredOutput, type ChatRequest, type LLMProvider, type Usage } from "../llm/index";
 import { reciprocalRankFusion, type Evidence, type Retriever } from "../retrieval/index";
 import { chooseSearchDates } from "./dates";
 import { answerPrompt, understandPrompt, type LabelledEvidence } from "./prompts";
@@ -22,12 +22,17 @@ import { findUnsupportedMentions, pruneDraft, verifyDraft, type Issue } from "./
 /** New articles per search round and per searched date, so that each of two laws gets its full share. */
 const EVIDENCE_PER_SEARCH = 12;
 const MAX_SEARCH_ROUNDS = 2;
-/** Includes reasoning tokens, so leave room for both. Hard questions have needed more than 7_500. */
-const MAX_ANSWER_TOKENS = 12_000;
-/** At the slowest rate seen, about 115 tokens a second, a full-length answer takes about 105 seconds. */
-const ANSWER_TIMEOUT_MS = 120_000;
-/** Part of the version: a different setting is a different agent. */
-const ANSWER_THINKING = "low";
+/**
+ * How the answer is written. Exported so that a comparison without retrieval can think just as much.
+ * Part of the version: a different setting is a different agent.
+ */
+export const ANSWER_BUDGET = {
+  thinking: "low",
+  /** Includes reasoning tokens, so leave room for both. Hard questions have needed more than 7_500. */
+  maxTokens: 12_000,
+  /** At the slowest rate seen, about 115 tokens a second, a full-length answer takes about 105 seconds. */
+  timeoutMs: 120_000,
+} as const satisfies Pick<ChatRequest, "thinking" | "maxTokens" | "timeoutMs">;
 
 export interface AgentOptions {
   llm: LLMProvider;
@@ -213,9 +218,7 @@ export function createAgent(options: AgentOptions): Agent {
       llm,
       {
         messages: answerPrompt({ question: plan!.question, turns, evidence, asOf, maySearch, rejected }),
-        thinking: ANSWER_THINKING,
-        maxTokens: MAX_ANSWER_TOKENS,
-        timeoutMs: ANSWER_TIMEOUT_MS,
+        ...ANSWER_BUDGET,
         signal: config.signal,
       },
       maySearch ? DraftSchema : FinalDraftSchema,
@@ -297,7 +300,7 @@ function agentVersion(options: AgentOptions): string {
   const schemas = [UnderstandingSchema, UnderstandingWithoutClarifySchema, DraftSchema, FinalDraftSchema].map((s) =>
     z.toJSONSchema(s, { io: "input" }),
   );
-  const limits = [EVIDENCE_PER_SEARCH, MAX_SEARCH_ROUNDS, MAX_ANSWER_TOKENS, ANSWER_TIMEOUT_MS, ANSWER_THINKING, options.maxRevisions, options.maxSteps];
+  const limits = [EVIDENCE_PER_SEARCH, MAX_SEARCH_ROUNDS, ANSWER_BUDGET.maxTokens, ANSWER_BUDGET.timeoutMs, ANSWER_BUDGET.thinking, options.maxRevisions, options.maxSteps];
   return createHash("sha256").update(JSON.stringify({ prompts, schemas, limits })).digest("hex").slice(0, 12);
 }
 

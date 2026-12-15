@@ -1,4 +1,4 @@
-import { RunTrace, type Agent, type AgentEvent } from "@pla/core/agent";
+import { ANSWER_BUDGET, RunTrace, type Agent, type AgentEvent } from "@pla/core/agent";
 import { LLMError, structuredOutput, type LLMProvider } from "@pla/core/llm";
 import type { Retriever } from "@pla/core/retrieval";
 import type { NodeSpan } from "@pla/shared";
@@ -187,8 +187,7 @@ export function closedBookContestant(llm: LLMProvider, retriever: Retriever): Co
           { role: "system", content: system },
           { role: "user", content: formatQuestion(testCase) },
         ],
-        thinking: "low",
-        maxTokens: 8_000,
+        ...ANSWER_BUDGET,
       },
       ClosedBookSchema,
     );

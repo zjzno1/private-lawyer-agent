@@ -1,4 +1,4 @@
-export { AgentTimeoutError, createAgent, planResearch, searchAll, type Agent, type AgentEvent, type AgentOptions } from "./agent";
+export { AgentTimeoutError, ANSWER_BUDGET, createAgent, planResearch, searchAll, type Agent, type AgentEvent, type AgentOptions } from "./agent";
 export { ActiveSpan, errorCode, RunTrace } from "./trace";
 export { chooseSearchDates, type SearchDates } from "./dates";
 export type { Draft, Understanding } from "./schemas";
