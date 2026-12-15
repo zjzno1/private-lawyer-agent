@@ -15,6 +15,10 @@ All notable changes to this project are documented here. The format follows [Kee
 - Closing the page no longer cancels an answer at once: a visitor's answer is cancelled after 30 seconds without a listener.
 - `copy-for-tests` brings an existing test copy up to the current schema.
 
+### Fixed
+
+- The web image now sends `X-Content-Type-Options` and `Referrer-Policy` with hashed static files too; the cache header there had replaced them.
+
 ## [0.1.0] - 2026-12-15
 
 First public release.
