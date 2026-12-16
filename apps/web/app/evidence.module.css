@@ -1,0 +1,99 @@
+.panel {
+  display: none;
+  flex: none;
+  flex-direction: column;
+  width: 20rem;
+  min-height: 0;
+  border-left: 1px solid var(--border);
+}
+
+/* Matches .sourcesButton in chat.module.css. */
+@media (min-width: 64rem) {
+  .panel {
+    display: flex;
+  }
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem 0.75rem 0.5rem 1.25rem;
+}
+
+.title {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.count {
+  margin-left: 0.5rem;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+.close {
+  display: grid;
+  place-items: center;
+  width: var(--control-sm);
+  height: var(--control-sm);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.close:hover {
+  background: var(--muted);
+  color: var(--text);
+}
+
+.sources {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0 0.625rem 1rem;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.source {
+  display: grid;
+  gap: 0.25rem;
+  width: 100%;
+  padding: 0.625rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  font-size: 0.875rem;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 150ms;
+}
+
+.source:hover {
+  background: var(--muted);
+}
+
+.label {
+  font-weight: 600;
+}
+
+.repealed {
+  margin-left: 0.5rem;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+
+.excerpt {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}

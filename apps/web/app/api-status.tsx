@@ -3,7 +3,7 @@
 import { ReadinessSchema } from "@pla/shared";
 import { useEffect, useState } from "react";
 import { API_BASE_URL } from "../lib/config";
-import styles from "./chat.module.css";
+import styles from "./shell.module.css";
 
 type State = "loading" | "ok" | "degraded" | "unreachable";
 

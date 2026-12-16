@@ -1,9 +1,11 @@
 "use client";
 
 import { LAW_SEARCH_LIMITS, type LawArticle, type LawSearchResult } from "@pla/shared";
-import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { searchLaws } from "../../lib/law-client";
+import { CopyButton } from "../copy-button";
+import { Icon } from "../icons";
+import { Shell } from "../shell";
 import styles from "./laws.module.css";
 
 const EXAMPLES = ["民法典第586条", "违约金 过分高于 损失", "合同法第114条"];
@@ -73,47 +75,63 @@ export function LawSearch() {
   }
 
   return (
-    <div className={styles.page}>
-      <header className={styles.header}>
-        <h1 className={styles.title}>查法条</h1>
-        <Link href="/" className={styles.link}>
-          返回提问
-        </Link>
-      </header>
-
-      <main className={styles.main}>
-        <form className={styles.form} onSubmit={submit} role="search">
-          <div className={styles.field}>
-            <label htmlFor="law-query">关键词或条文</label>
-            <input
-              id="law-query"
-              type="search"
-              value={q}
-              maxLength={LAW_SEARCH_LIMITS.maxQueryChars}
-              placeholder="例如：民法典第586条，或 定金 上限"
-              onChange={(e) => setQ(e.target.value)}
-            />
-          </div>
-          <div className={styles.field}>
-            <label htmlFor="law-date">按哪一天的法律</label>
-            <input id="law-date" type="date" value={asOf} min="1987-01-01" onChange={(e) => setAsOf(e.target.value)} />
-            <span className={styles.hint}>不填为今天。旧合同请填签订或纠纷发生的日期。</span>
-          </div>
-          <button type="submit" className={styles.button} disabled={!q.trim() || state.status === "loading"}>
-            {state.status === "loading" ? "检索中…" : "检索"}
-          </button>
-        </form>
-
-        <section aria-live="polite" aria-busy={state.status === "loading"}>
-          {state.status === "idle" && <Suggestions onPick={pick} />}
-          {state.status === "error" && (
-            <p role="alert" className={styles.error}>
-              {state.message}
+    <Shell current="laws">
+      <div className={styles.page}>
+        <main className={styles.main}>
+          <h1 className={styles.title}>查法条</h1>
+          <p className={styles.lead}>按条文编号看原文，或用关键词找条文。失效的法律也能按当时的日期查。</p>
+          <form className={styles.form} onSubmit={submit} role="search">
+            <div className={styles.field}>
+              <label htmlFor="law-query">关键词或条文</label>
+              <input
+                id="law-query"
+                type="search"
+                value={q}
+                maxLength={LAW_SEARCH_LIMITS.maxQueryChars}
+                placeholder="例如：民法典第586条，或 定金 上限"
+                onChange={(e) => setQ(e.target.value)}
+              />
+            </div>
+            <div className={styles.field}>
+              <label htmlFor="law-date">按哪一天的法律</label>
+              <input id="law-date" type="date" value={asOf} min="1987-01-01" aria-describedby="law-date-hint" onChange={(e) => setAsOf(e.target.value)} />
+            </div>
+            <button type="submit" className={styles.button} disabled={!q.trim() || state.status === "loading"}>
+              <Icon name="search" />
+              {state.status === "loading" ? "检索中…" : "检索"}
+            </button>
+            <p id="law-date-hint" className={styles.hint}>
+              不填为今天。旧合同请填签订或纠纷发生的日期。
             </p>
-          )}
-          {state.status === "done" && <Results result={state.result} query={state.query} onPick={pick} />}
-        </section>
-      </main>
+          </form>
+
+          <section aria-live="polite" aria-busy={state.status === "loading"}>
+            {state.status === "idle" && <Suggestions onPick={pick} />}
+            {state.status === "loading" && <Skeleton />}
+            {state.status === "error" && (
+              <p role="alert" className={styles.error}>
+                {state.message}
+              </p>
+            )}
+            {state.status === "done" && <Results result={state.result} query={state.query} onPick={pick} />}
+          </section>
+        </main>
+      </div>
+    </Shell>
+  );
+}
+
+/** Keeps the place of the results, so the page does not jump when they arrive. */
+function Skeleton() {
+  return (
+    <div className={styles.skeleton} aria-hidden="true">
+      {[0, 1, 2].map((i) => (
+        <div key={i} className={styles.card}>
+          <span />
+          <span />
+          <span />
+        </div>
+      ))}
     </div>
   );
 }
@@ -121,7 +139,7 @@ export function LawSearch() {
 function Suggestions({ onPick }: { onPick: (text: string) => void }) {
   return (
     <div className={styles.empty}>
-      <p>输入条文编号可以直接查看原文；输入关键词会找出最相关的条文。收录民法典、合同法、担保法、物权法及相关司法解释，失效的法律也能按当时的日期查。</p>
+      <p>收录民法典、合同法、担保法、物权法、技术合同法及相关司法解释。可以这样查：</p>
       <ul className={styles.examples}>
         {EXAMPLES.map((text) => (
           <li key={text}>
@@ -170,21 +188,26 @@ function Results({ result, query, onPick }: { result: LawSearchResult; query: st
 function ArticleCard({ article }: { article: LawArticle }) {
   return (
     <li className={styles.card}>
-      <h2 className={styles.cardTitle}>
-        {article.label}
-        {/* Text as well as colour, so the status does not rely on colour alone. */}
-        {!article.inForce && <span className={styles.repealed}>当日不适用</span>}
-      </h2>
-      <p className={styles.meta}>
-        {article.lawTitle}（{article.documentNumber}）{article.path.length > 0 && ` · ${article.path.join(" / ")}`}
-      </p>
-      <p className={styles.text}>{article.text}</p>
-      <p className={styles.meta}>
-        {article.effectiveFrom} 起施行{article.effectiveTo ? `，${article.effectiveTo} 起失效` : "，现行有效"}。{" "}
-        <a href={article.sourceUrl} target="_blank" rel="noopener noreferrer">
-          查看来源网页
-        </a>
-      </p>
+      <div className={styles.cardHead}>
+        <h2 className={styles.cardTitle}>
+          {article.label}
+          {/* Text as well as colour, so the status does not rely on colour alone. */}
+          {!article.inForce && <span className={styles.repealed}>当日不适用</span>}
+        </h2>
+        <CopyButton text={() => `${article.label}\n${article.text}`} label={`复制${article.label}`} />
+      </div>
+      <div className={styles.cardBody}>
+        <p className={styles.meta}>
+          {article.lawTitle}（{article.documentNumber}）{article.path.length > 0 && ` · ${article.path.join(" / ")}`}
+        </p>
+        <p className={styles.text}>{article.text}</p>
+        <p className={styles.meta}>
+          {article.effectiveFrom} 起施行{article.effectiveTo ? `，${article.effectiveTo} 起失效` : "，现行有效"}。{" "}
+          <a href={article.sourceUrl} target="_blank" rel="noopener noreferrer">
+            查看来源网页
+          </a>
+        </p>
+      </div>
     </li>
   );
 }

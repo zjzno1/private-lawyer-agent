@@ -9,11 +9,13 @@ All notable changes to this project are documented here. The format follows [Kee
 - Optional accounts with a user name and a password (scrypt), server-side sessions in an `HttpOnly` cookie, password change that ends other sessions, and account deletion. Conversations asked before logging in move into the account.
 - Reconnecting to an answer: answers run apart from the connection, events are numbered, and `GET /api/v1/runs/:run/events?after=<seq>` sends what was missed. The web app reconnects by itself. With an account, an answer goes on after the page is closed.
 - Stop button cancels on the server (`POST /api/v1/runs/:run/cancel`).
+- Web app: a sidebar on every page with the conversations by age, search by title and the account; it can be collapsed and is a drawer on phones. A panel lists the statutes behind an answer and opens them in it. Answers and articles can be copied, the elapsed time is shown, and light and dark can be chosen by hand.
 
 ### Changed
 
 - Closing the page no longer cancels an answer at once: a visitor's answer is cancelled after 30 seconds without a listener.
-- `copy-for-tests` brings an existing test copy up to the current schema.
+- Web app redesigned in black, white and grey: the input stands in the middle until the first question and grows with the text. Red is kept for errors and deleting.
+- `copy-for-tests` brings an existing test copy up to the current schema and clears its rate limit counters, so browser tests can be run repeatedly.
 
 ### Fixed
 

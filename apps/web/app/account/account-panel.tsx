@@ -7,6 +7,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { changePassword, deleteAccount, getAccount, logOut } from "../../lib/auth-client";
 import styles from "../auth.module.css";
 import { PasswordField } from "../password-field";
+import { Shell } from "../shell";
 
 type Load = { status: "loading" } | { status: "error"; message: string } | { status: "done"; account: Account | null };
 type Outcome = { ok: boolean; message: string } | undefined;
@@ -28,34 +29,31 @@ export function AccountPanel() {
   }, []);
 
   return (
-    <div className={styles.page}>
-      <header className={styles.header}>
-        <h1 className={styles.title}>账号</h1>
-        <Link href="/" className={styles.link}>
-          返回提问
-        </Link>
-      </header>
-      <main className={styles.main}>
-        {load.status === "loading" && <p>正在读取…</p>}
-        {load.status === "error" && (
-          <p role="alert" className={styles.error}>
-            {load.message}
-          </p>
-        )}
-        {load.status === "done" && !load.account && (
-          <p>
-            还没有登录。<Link href="/login">去登录</Link>
-          </p>
-        )}
-        {load.status === "done" && load.account && (
-          <>
-            <LogOut username={load.account.username} onDone={() => router.replace("/")} />
-            <ChangePassword />
-            <DeleteAccount onDone={() => router.replace("/")} />
-          </>
-        )}
-      </main>
-    </div>
+    <Shell>
+      <div className={styles.page}>
+        <main className={styles.main}>
+          <h1 className={styles.title}>账号</h1>
+          {load.status === "loading" && <p>正在读取…</p>}
+          {load.status === "error" && (
+            <p role="alert" className={styles.error}>
+              {load.message}
+            </p>
+          )}
+          {load.status === "done" && !load.account && (
+            <p>
+              还没有登录。<Link href="/login">去登录</Link>
+            </p>
+          )}
+          {load.status === "done" && load.account && (
+            <>
+              <LogOut username={load.account.username} onDone={() => router.replace("/")} />
+              <ChangePassword />
+              <DeleteAccount onDone={() => router.replace("/")} />
+            </>
+          )}
+        </main>
+      </div>
+    </Shell>
   );
 }
 
