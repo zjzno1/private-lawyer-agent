@@ -9,6 +9,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Optional accounts with a user name and a password (scrypt), server-side sessions in an `HttpOnly` cookie, password change that ends other sessions, and account deletion. Conversations asked before logging in move into the account.
 - Reconnecting to an answer: answers run apart from the connection, events are numbered, and `GET /api/v1/runs/:run/events?after=<seq>` sends what was missed. The web app reconnects by itself. With an account, an answer goes on after the page is closed.
 - Stop button cancels on the server (`POST /api/v1/runs/:run/cancel`).
+- `pnpm docs:preview`: a local Markdown viewer with a file tree and tabs, which opens in the browser.
 
 ### Changed
 

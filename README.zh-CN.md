@@ -332,6 +332,7 @@ docs/             部署和安全说明
 | `pnpm --filter @pla/web test:e2e` | 浏览器测试，使用假模型和本地数据库的副本（`<库名>_e2e`）。首次运行先执行 `pnpm --filter @pla/web exec playwright install chromium`；运行前先停掉 `pnpm dev` |
 | `LIVE_TEST=1 pnpm test live` | 调用已配置的真实模型接口（消耗费用） |
 | `pnpm db:up` / `pnpm db:down` | 启动 / 停止本地数据库 |
+| `pnpm docs:preview` | 在浏览器里预览项目的 Markdown 文档（:4000）；macOS 上也可以双击 `预览文档.command` |
 | `pnpm db:migrate` | 只执行数据库迁移 |
 | `pnpm --filter @pla/db generate` | 修改 `packages/db/src/schema.ts` 后生成迁移 |
 | `pnpm data:import` / `pnpm data:index` / `pnpm data:build` | 见[法条数据](#法条数据) |

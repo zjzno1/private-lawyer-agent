@@ -1,14 +1,18 @@
 #!/usr/bin/env node
 // 本地 Markdown 预览：左侧目录树，右侧渲染内容。零依赖，只读，仅监听 127.0.0.1。
-// 用法：node scripts/md-preview.mjs [根目录=当前目录] [--port 4000]
+// 用法：node scripts/md-preview.mjs [根目录=当前目录] [--port 4000] [--open 自动打开浏览器]
+import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 
 export const IGNORED_DIRS = new Set([
   "node_modules", ".git", ".claude", ".next", ".pnpm-store", "dist", "out", "coverage", ".models", ".turbo",
 ]);
+
+const ROOT_HEADER = "x-md-preview-root";
 
 const MIME = {
   ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
@@ -51,7 +55,10 @@ export function createPreviewServer(root) {
       res.end(body);
     };
     try {
-      if (url.pathname === "/") return send(200, PAGE, "text/html; charset=utf-8");
+      if (url.pathname === "/") {
+        res.setHeader(ROOT_HEADER, encodeURIComponent(root));
+        return send(200, PAGE, "text/html; charset=utf-8");
+      }
       if (url.pathname === "/api/tree") return send(200, JSON.stringify(await listMarkdown(root)), "application/json");
       if (url.pathname === "/api/file" || url.pathname === "/raw") {
         const abs = resolveSafe(root, url.searchParams.get("path") ?? "");
@@ -286,13 +293,47 @@ addEventListener("hashchange", route);
 </body>
 </html>`;
 
+/** 该地址上是否已有预览服务在跑，且预览的是同一个根目录。 */
+export async function isSamePreview(url, root) {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(2000) });
+    await res.body?.cancel();
+    return res.headers.get(ROOT_HEADER) === encodeURIComponent(root);
+  } catch {
+    return false;
+  }
+}
+
+function openBrowser(url) {
+  const [cmd, args] = process.platform === "darwin" ? ["open", [url]]
+    : process.platform === "win32" ? ["cmd", ["/c", "start", "", url]]
+    : ["xdg-open", [url]];
+  const child = spawn(cmd, args, { stdio: "ignore", detached: true });
+  child.on("error", () => console.error(`无法自动打开浏览器，请手动访问 ${url}`));
+  child.unref();
+}
+
 // 直接运行时启动服务；被测试 import 时不启动
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
-  const args = process.argv.slice(2);
-  const portIdx = args.indexOf("--port");
-  const port = portIdx >= 0 ? Number(args.splice(portIdx, 2)[1]) : 4000;
-  const root = path.resolve(args[0] ?? process.cwd());
-  createPreviewServer(root).listen(port, "127.0.0.1", () => {
-    console.log(`Markdown 预览：http://127.0.0.1:${port}  （根目录 ${root}）`);
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: { port: { type: "string", default: "4000" }, open: { type: "boolean", default: false } },
+  });
+  const port = Number(values.port);
+  const root = path.resolve(positionals[0] ?? process.cwd());
+  const url = `http://localhost:${port}`;
+  const server = createPreviewServer(root);
+  server.on("error", async (err) => {
+    if (err.code === "EADDRINUSE" && (await isSamePreview(`http://127.0.0.1:${port}`, root))) {
+      console.log(`预览已在运行：${url}`);
+      if (values.open) openBrowser(url);
+      return;
+    }
+    console.error(err.code === "EADDRINUSE" ? `端口 ${port} 已被其他程序占用，请用 --port 换一个端口` : err.message);
+    process.exitCode = 1;
+  });
+  server.listen(port, "127.0.0.1", () => {
+    console.log(`Markdown 预览：${url}  （根目录 ${root}，按 Ctrl+C 停止）`);
+    if (values.open) openBrowser(url);
   });
 }

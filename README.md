@@ -332,6 +332,7 @@ Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
 | `pnpm --filter @pla/web test:e2e` | Browser tests with a fake model on a copy of the local database (`<name>_e2e`). First run: `pnpm --filter @pla/web exec playwright install chromium`. Stop `pnpm dev` first |
 | `LIVE_TEST=1 pnpm test live` | Tests against the configured LLM endpoint (paid tokens) |
 | `pnpm db:up` / `pnpm db:down` | Start / stop the local database |
+| `pnpm docs:preview` | Browse the project's Markdown files in the browser (:4000); on macOS you can also double-click `预览文档.command` |
 | `pnpm db:migrate` | Apply database migrations only |
 | `pnpm --filter @pla/db generate` | Generate a migration after changing `packages/db/src/schema.ts` |
 | `pnpm data:import` / `pnpm data:index` / `pnpm data:build` | See [Statute data](#statute-data) |

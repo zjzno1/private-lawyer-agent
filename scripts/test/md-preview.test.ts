@@ -1,10 +1,12 @@
+import { spawn } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 // @ts-expect-error 纯 JS 脚本，无类型声明
-import { createPreviewServer, listMarkdown, resolveSafe } from "../md-preview.mjs";
+import { createPreviewServer, isSamePreview, listMarkdown, resolveSafe } from "../md-preview.mjs";
 
 let root: string;
 let base: string;
@@ -70,5 +72,40 @@ describe("HTTP", () => {
     expect((await fetch(base + "/api/file?path=docs/missing.md")).status).toBe(404);
     expect((await fetch(base + "/api/file")).status).toBe(400);
     expect((await fetch(base + "/unknown")).status).toBe(404);
+  });
+});
+
+describe("重复启动", () => {
+  const script = path.resolve(import.meta.dirname, "../md-preview.mjs");
+  const run = (dir: string, port: number) =>
+    new Promise<{ code: number | null; output: string }>((resolve) => {
+      const child = spawn(process.execPath, [script, dir, "--port", String(port)]);
+      let output = "";
+      child.stdout.on("data", (d) => (output += d));
+      child.stderr.on("data", (d) => (output += d));
+      child.on("close", (code) => resolve({ code, output }));
+    });
+  const portOf = (s: { address(): unknown }) => (s.address() as AddressInfo).port;
+
+  it("同一根目录已在运行时，提示地址并正常退出", async () => {
+    const { code, output } = await run(root, portOf(server));
+    expect(code).toBe(0);
+    expect(output).toContain("预览已在运行");
+  });
+  it("端口上是另一个根目录的预览时，报端口占用", async () => {
+    const { code, output } = await run(path.join(root, "docs"), portOf(server));
+    expect(code).toBe(1);
+    expect(output).toContain("已被其他程序占用");
+  });
+  it("端口被其他程序占用时，报端口占用", async () => {
+    const other = createServer((_, res) => res.end("other"));
+    await new Promise<void>((r) => other.listen(0, "127.0.0.1", r));
+    const { code, output } = await run(root, portOf(other));
+    await new Promise((r) => other.close(r));
+    expect(code).toBe(1);
+    expect(output).toContain("已被其他程序占用");
+  });
+  it("没有服务时 isSamePreview 返回 false", async () => {
+    expect(await isSamePreview("http://127.0.0.1:1", root)).toBe(false);
   });
 });
