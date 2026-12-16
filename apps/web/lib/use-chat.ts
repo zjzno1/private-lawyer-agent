@@ -23,6 +23,10 @@ export interface UiMessage {
   error?: string;
   /** The connection dropped and the client is reconnecting to the answer, which goes on on the server. */
   reconnecting?: boolean;
+  /** When the question was sent, in ms since the epoch. Unknown for an answer picked up after a reload. */
+  startedAt?: number | undefined;
+  /** How long the server worked on the answer. Known only for answers given since the page was opened. */
+  latencyMs?: number | undefined;
 }
 
 // crypto.randomUUID only exists on HTTPS and localhost, so it would break over a plain LAN address.
@@ -51,7 +55,7 @@ function applyEvent(message: UiMessage, event: ChatEvent): UiMessage {
     case "answer":
       return { ...message, answer: event.answer };
     case "done":
-      return { ...message, status: "done" };
+      return { ...message, status: "done", latencyMs: event.usage?.latencyMs };
     case "error":
       return { ...message, status: "error", error: event.error.message };
   }
@@ -104,11 +108,11 @@ export function useChat() {
    * Shows the events of an answer. If the connection drops, reconnects and asks for the events after the last
    * one seen; the server kept the answer going meanwhile.
    */
-  const follow = useCallback(async (conversation: UiMessage[], first: (signal: AbortSignal) => AsyncIterable<StreamedEvent>) => {
+  const follow = useCallback(async (conversation: UiMessage[], first: (signal: AbortSignal) => AsyncIterable<StreamedEvent>, startedAt?: number) => {
     const controller = new AbortController();
     controllerRef.current = controller;
     runRef.current = null;
-    const answer: UiMessage = { id: newId(), role: "assistant", content: "", status: "running", steps: [] };
+    const answer: UiMessage = { id: newId(), role: "assistant", content: "", status: "running", steps: [], startedAt };
     const update = (fn: (m: UiMessage) => UiMessage) =>
       setMessages((all) => all.map((m) => (m.id === answer.id ? fn(m) : m)));
 
@@ -170,7 +174,7 @@ export function useChat() {
   }, []);
 
   const run = useCallback(
-    (conversation: UiMessage[], body: ChatBody) => follow(conversation, (signal) => streamChat(body, signal)),
+    (conversation: UiMessage[], body: ChatBody) => follow(conversation, (signal) => streamChat(body, signal), Date.now()),
     [follow],
   );
 

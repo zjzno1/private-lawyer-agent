@@ -1,21 +1,44 @@
 :root {
+  /* The system decides, until the theme button sets data-theme. Every colour below follows color-scheme. */
   color-scheme: light dark;
-  --bg: light-dark(#f8fafc, #0d1420);
-  --surface: light-dark(#ffffff, #151e2d);
-  --muted: light-dark(#e9eef5, #1e293b);
-  --text: light-dark(#0f172a, #e6ebf2);
-  --text-muted: light-dark(#475569, #a3b1c4);
-  --border: light-dark(#cbd5e1, #334155);
-  --control-border: light-dark(#7c8ba1, #64748b);
-  --primary: light-dark(#1e3a8a, #93b4ff);
-  --on-primary: light-dark(#ffffff, #0d1420);
-  --danger: light-dark(#b91c1c, #fca5a5);
-  --success: light-dark(#15803d, #4ade80);
-  --warning: light-dark(#b45309, #fbbf24);
+  /* Black, white and grey. Red is kept for errors and deleting. */
+  --bg: light-dark(#ffffff, #1a1a1a);
+  --sidebar: light-dark(#f9f9f9, #131313);
+  --surface: light-dark(#ffffff, #222222);
+  --muted: light-dark(#f4f4f4, #2a2a2a);
+  --hover: light-dark(#ececec, #2c2c2c);
+  --text: light-dark(#1a1a1a, #ececec);
+  --text-muted: light-dark(#666666, #a3a3a3);
+  --border: light-dark(#e5e5e5, #363636);
+  --control-border: light-dark(#cccccc, #4a4a4a);
+  --primary: light-dark(#1a1a1a, #ececec);
+  --on-primary: light-dark(#ffffff, #1a1a1a);
+  --danger: light-dark(#c62828, #f28b82);
+  --mark: light-dark(#dedede, #505050);
 
-  font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --radius: 0.625rem;
+  --radius-sm: 0.5rem;
+  --shadow-sm: 0 1px 2px light-dark(rgb(0 0 0 / 5%), rgb(0 0 0 / 40%));
+  --shadow-lg: 0 8px 30px light-dark(rgb(0 0 0 / 7%), rgb(0 0 0 / 35%));
+
+  /* Compact for a mouse, 44px for a finger. */
+  --control: 2.25rem;
+  --control-sm: 2rem;
+
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
+    "Noto Sans SC", sans-serif;
+  -webkit-font-smoothing: antialiased;
   background: var(--bg);
   color: var(--text);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
 }
 
 *,
@@ -24,8 +47,17 @@
   box-sizing: border-box;
 }
 
+@media (pointer: coarse) {
+  :root {
+    --control: 2.75rem;
+    --control-sm: 2.75rem;
+  }
+}
+
 body {
   margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.6;
 }
 
 button,
@@ -35,6 +67,15 @@ textarea {
 }
 
 :focus-visible {
-  outline: 3px solid var(--primary);
+  outline: 2px solid var(--primary);
   outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }

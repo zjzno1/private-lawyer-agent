@@ -7,6 +7,8 @@ const config: NextConfig = {
   // Workspace packages ship TypeScript source; let Next compile them.
   transpilePackages: ["@pla/shared"],
   reactStrictMode: true,
+  // The default corner covers the account link in the sidebar.
+  devIndicators: { position: "bottom-right" },
 };
 
 export default config;

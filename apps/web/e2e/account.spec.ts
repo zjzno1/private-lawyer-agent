@@ -15,13 +15,9 @@ async function fillLogin(page: Page, username: string, mode: "登录" | "注册"
 }
 
 async function historyTitles(page: Page): Promise<string[]> {
-  await page.getByRole("button", { name: "历史对话" }).click();
-  const dialog = page.getByRole("dialog");
-  // The list has loaded once its status line is there.
-  await expect(dialog.getByRole("status")).toBeAttached();
-  const titles = await dialog.locator("li").allInnerTexts();
-  await page.keyboard.press("Escape");
-  return titles;
+  const history = page.getByRole("navigation", { name: "历史对话" });
+  await expect(history).toHaveAttribute("aria-busy", "false");
+  return history.getByRole("listitem").allInnerTexts();
 }
 
 /** Deletes the test account with its conversations; the request carries the page's cookie. */

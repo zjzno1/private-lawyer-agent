@@ -38,6 +38,8 @@ try {
   const pool = new pg.Pool({ connectionString: url.toString(), max: 1 });
   try {
     await applyMigrations(pool);
+    // Left by earlier runs. Several within the hour would otherwise use up the login attempts.
+    await pool.query("DELETE FROM rate_limit_counters");
   } finally {
     await pool.end();
   }

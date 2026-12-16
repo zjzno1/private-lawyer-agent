@@ -1,15 +1,17 @@
 import type { Answer as AnswerData, Citation as CitationData, ResearchAnswer, Source } from "@pla/shared";
+import { citationId } from "../lib/evidence";
 import { splitAtQuote } from "../lib/highlight";
 import styles from "./chat.module.css";
+import { Icon } from "./icons";
 
-export function Answer({ answer }: { answer: AnswerData }) {
+export function Answer({ answer, messageId }: { answer: AnswerData; messageId: string }) {
   switch (answer.kind) {
     case "notice":
       return <p className={styles.text}>{answer.text}</p>;
     case "clarification":
       return (
         <>
-          <p>需要先确认几点，才能找到对应的法律规定：</p>
+          <p className={styles.text}>需要先确认几点，才能找到对应的法律规定：</p>
           <ol className={styles.list}>
             {answer.questions.map((question) => (
               <li key={question}>{question}</li>
@@ -19,12 +21,17 @@ export function Answer({ answer }: { answer: AnswerData }) {
         </>
       );
     case "research":
-      return <Research answer={answer} />;
+      return <Research answer={answer} messageId={messageId} />;
   }
 }
 
-function Research({ answer }: { answer: ResearchAnswer }) {
+function Research({ answer, messageId }: { answer: ResearchAnswer; messageId: string }) {
   const sources = new Map(answer.sources.map((s) => [s.id, s]));
+  // The side panel leads to the first citation of each source.
+  const first = new Map<string, CitationData>();
+  for (const citation of answer.points.flatMap((p) => p.citations)) {
+    if (!first.has(citation.sourceId)) first.set(citation.sourceId, citation);
+  }
   return (
     <>
       <section className={styles.conclusion}>
@@ -41,7 +48,8 @@ function Research({ answer }: { answer: ResearchAnswer }) {
                 <p className={styles.text}>{point.text}</p>
                 {point.citations.map((citation, j) => {
                   const source = sources.get(citation.sourceId);
-                  return source && <Citation key={j} citation={citation} source={source} />;
+                  const id = first.get(citation.sourceId) === citation ? citationId(messageId, citation.sourceId) : undefined;
+                  return source && <Citation key={j} id={id} citation={citation} source={source} />;
                 })}
               </li>
             ))}
@@ -73,11 +81,12 @@ function TextList({ title, items }: { title: string; items: string[] }) {
 }
 
 /** The quote is always visible; opening it shows the whole article, so the context can be checked. */
-function Citation({ citation, source }: { citation: CitationData; source: Source }) {
+function Citation({ id, citation, source }: { id: string | undefined; citation: CitationData; source: Source }) {
   const parts = splitAtQuote(source.text, citation.quote);
   return (
-    <details className={styles.citation}>
+    <details id={id} className={styles.citation}>
       <summary>
+        <Icon name="chevron" className={styles.chevron} />
         <span className={styles.citationLabel}>{citation.label}</span>
         {source.effectiveTo && <span className={styles.repealed}>已失效</span>}
         <q className={styles.quote}>{citation.quote}</q>

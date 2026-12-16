@@ -1,54 +1,17 @@
-.shell {
-  --column: 46rem;
+.columns {
+  --column: 50rem;
   display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.chat {
+  position: relative;
+  display: flex;
+  flex: 1;
   flex-direction: column;
-  /* dvh follows the mobile address bar; vh would push the input off screen. */
-  height: 100dvh;
-}
-
-.header {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  min-height: 3.5rem;
-  padding: 0 1.25rem;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface);
-}
-
-.title {
-  margin: 0;
-  font-size: 1.0625rem;
-  font-weight: 600;
-}
-
-.status {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  margin-right: auto;
-  font-size: 0.8125rem;
-  color: var(--text-muted);
-}
-
-.status::before {
-  content: "";
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: 50%;
-  background: var(--text-muted);
-}
-
-.status[data-state="ok"]::before {
-  background: var(--success);
-}
-
-.status[data-state="degraded"]::before {
-  background: var(--warning);
-}
-
-.status[data-state="unreachable"]::before {
-  background: var(--danger);
+  min-width: 0;
+  min-height: 0;
 }
 
 .scroll {
@@ -57,98 +20,214 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 1.5rem 1.25rem;
+  padding: 1.5rem 1.5rem 1rem;
 }
 
-.empty,
-.messages {
-  width: 100%;
-  max-width: var(--column);
-  margin: 0 auto;
+/* Before the first question the input stands in the middle. It is the same element, so it keeps the focus. */
+.chat[data-empty="true"] {
+  justify-content: center;
+  overflow-y: auto;
 }
 
-.empty {
-  padding-top: 8vh;
-  line-height: 1.7;
-  color: var(--text-muted);
+.chat[data-empty="true"] .scroll {
+  flex: none;
+  overflow: visible;
 }
 
-.emptyTitle {
-  margin: 0 0 0.5rem;
+.greeting {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  margin: 0;
   font-size: 1.5rem;
-  color: var(--text);
-}
-
-.examples {
-  margin: 1.5rem 0 0;
-  padding: 0;
-  list-style: none;
-  border-top: 1px solid var(--border);
-}
-
-.example {
-  width: 100%;
-  min-height: 3rem;
-  padding: 0.75rem 0.5rem;
-  border: 0;
-  border-bottom: 1px solid var(--border);
-  background: none;
-  color: var(--text);
-  text-align: left;
-  cursor: pointer;
-  transition: background-color 150ms;
-}
-
-.example:hover {
-  background: var(--muted);
+  font-weight: 600;
 }
 
 .messages {
   display: flex;
   flex-direction: column;
-  gap: 1.5rem;
+  gap: 1.75rem;
+  width: 100%;
+  max-width: var(--column);
+  margin: 0 auto;
   padding: 0;
+  font-size: 1rem;
+  line-height: 1.75;
   list-style: none;
 }
 
 .user {
   align-self: flex-end;
-  max-width: 85%;
-  padding: 0.625rem 0.875rem;
-  border-radius: 0.75rem;
+  max-width: min(36rem, 85%);
+  padding: 0.5rem 1rem;
+  border-radius: 1.25rem;
   background: var(--muted);
-  line-height: 1.65;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
 .assistant {
-  line-height: 1.75;
   overflow-wrap: anywhere;
-}
-
-.pending,
-.note {
-  margin: 0.25rem 0;
-  font-size: 0.9375rem;
-  color: var(--text-muted);
-}
-
-.error {
-  margin: 0.5rem 0;
-  color: var(--danger);
-}
-
-.assistant {
-  /* Keeps the first line clear of the edge when the answer is scrolled into view. */
+  /* Keeps the answer clear of the edge when it is scrolled into view. */
   scroll-margin-top: 1rem;
 }
 
+/* How the answer came about */
+
+.progress {
+  margin-bottom: 1rem;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+.progress > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: var(--control-sm);
+  list-style: none;
+  cursor: pointer;
+}
+
+.progress > summary:hover {
+  color: var(--text);
+}
+
+.progress .steps {
+  margin-top: 0.375rem;
+}
+
+.working {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  color: var(--text);
+}
+
+.elapsed {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.spinner {
+  width: 0.875rem;
+  height: 0.875rem;
+  border: 2px solid var(--control-border);
+  border-top-color: var(--text);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.steps {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  list-style: none;
+}
+
+.steps > li {
+  position: relative;
+  padding-left: 1.25rem;
+}
+
+/* A line of dots; the one in progress is filled. */
+.steps > li::before {
+  content: "";
+  position: absolute;
+  top: 0.5625rem;
+  left: 0.125rem;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: 50%;
+  background: var(--control-border);
+}
+
+.steps > li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 1.25rem;
+  bottom: -0.5rem;
+  left: 0.3125rem;
+  width: 1px;
+  background: var(--border);
+}
+
+.steps > li[aria-current="step"] {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.steps > li[aria-current="step"]::before {
+  background: var(--primary);
+}
+
+.note {
+  margin: 0.5rem 0;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+.error {
+  margin: 0;
+  color: var(--danger);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin: 0.5rem 0 0 -0.5rem;
+}
+
+.action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: var(--control-sm);
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  cursor: pointer;
+  transition: background-color 150ms;
+}
+
+.action:hover,
+.action[aria-expanded="true"] {
+  background: var(--muted);
+  color: var(--text);
+}
+
+/* The panel needs the width; on narrow screens the citations in the answer say the same. */
+@media (max-width: 63.99rem) {
+  .sourcesButton {
+    display: none;
+  }
+}
+
+/* The answer */
+
 .sectionTitle {
   margin: 1.5rem 0 0.5rem;
-  font-size: 1rem;
+  font-size: 1.0625rem;
   font-weight: 600;
-  line-height: 1.4;
+}
+
+.conclusion .sectionTitle {
+  margin-top: 0;
 }
 
 .text {
@@ -156,57 +235,60 @@
   white-space: pre-line;
 }
 
-.conclusion {
-  padding: 0.875rem 1rem;
-  border-left: 3px solid var(--primary);
-  border-radius: 0 0.5rem 0.5rem 0;
-  background: var(--surface);
-}
-
-.conclusion .sectionTitle {
-  margin-top: 0;
-}
-
 /* Explicit, because browsers remove the margin of a list nested in another list (the messages). */
 .list,
 .points {
-  margin: 0.5rem 0;
-  padding-left: 1.5rem;
+  margin: 0.25rem 0;
+  padding-left: 1.25rem;
+}
+
+.list {
+  list-style-type: disc;
+}
+
+ol.list {
+  list-style-type: decimal;
 }
 
 .points > li + li {
-  margin-top: 1rem;
+  margin-top: 0.875rem;
 }
 
 .citation {
   margin-top: 0.5rem;
+  overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 0.5rem;
-  background: var(--surface);
-  font-size: 0.9375rem;
-  line-height: 1.65;
+  border-radius: var(--radius-sm);
+  font-size: 0.875rem;
 }
 
 .citation > summary {
-  min-height: 2.75rem;
-  padding: 0.5rem 0.75rem;
-  border-radius: 0.5rem;
+  position: relative;
+  padding: 0.5rem 0.75rem 0.5rem 2.125rem;
+  list-style: none;
   cursor: pointer;
+  transition: background-color 150ms;
 }
 
-.citation > summary:hover {
+.citation > summary:hover,
+.citation[open] > summary {
   background: var(--muted);
 }
 
+/* The card clips what is outside of it. */
+.citation > summary:focus-visible {
+  border-radius: var(--radius-sm);
+  outline-offset: -2px;
+}
+
 .citationLabel {
-  color: var(--primary);
   font-weight: 600;
 }
 
 .repealed {
   margin-left: 0.5rem;
-  color: var(--warning);
-  font-size: 0.8125rem;
+  color: var(--text-muted);
+  font-size: 0.75rem;
 }
 
 .quote {
@@ -216,19 +298,20 @@
 }
 
 .source {
-  padding: 0.75rem;
+  padding: 0.75rem 0.75rem 0.75rem 2rem;
   border-top: 1px solid var(--border);
 }
 
 .source mark {
-  background: light-dark(#fde68a, #57430a);
+  border-radius: 0.125rem;
+  background: var(--mark);
   color: inherit;
 }
 
 .sourceMeta {
   margin: 0 0 0.5rem;
   color: var(--text-muted);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
 }
 
 .sourceMeta:last-child {
@@ -236,59 +319,70 @@
 }
 
 .sourceMeta a {
-  color: var(--primary);
-}
-
-.steps {
-  margin: 0.25rem 0;
-  padding-left: 1.5rem;
-  color: var(--text-muted);
-  font-size: 0.9375rem;
-}
-
-.steps > li[aria-current="step"] {
   color: var(--text);
-  animation: pulse 1.6s ease-in-out infinite;
 }
 
-@keyframes pulse {
-  50% {
-    opacity: 0.55;
-  }
+.citation > summary::-webkit-details-marker,
+.progress > summary::-webkit-details-marker {
+  display: none;
 }
 
-.process {
-  margin-top: 0.5rem;
+.chevron {
   color: var(--text-muted);
-  font-size: 0.9375rem;
+  transition: transform 150ms;
 }
 
-.process > summary {
-  display: inline-block;
-  padding: 0.625rem 0;
-  cursor: pointer;
+.citation > summary > .chevron {
+  position: absolute;
+  top: 0.75rem;
+  left: 0.625rem;
+}
+
+details[open] > summary > .chevron {
+  transform: rotate(90deg);
+}
+
+/* The input */
+
+.dock {
+  position: relative;
+  padding: 0 1.5rem max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.composer,
+.disclaimer {
+  max-width: var(--column);
+  margin: 0 auto;
 }
 
 .composer {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 0.5rem 0.75rem;
-  align-items: end;
-  width: 100%;
-  max-width: calc(var(--column) + 2.5rem);
-  margin: 0 auto;
-  padding: 0.75rem 1.25rem max(0.75rem, env(safe-area-inset-bottom));
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 1.5rem;
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  transition: border-color 150ms;
+}
+
+.composer:has(.input:focus) {
+  border-color: var(--text-muted);
 }
 
 .input {
+  display: block;
   width: 100%;
+  /* Grows with the text. Browsers without field-sizing keep the two rows and scroll. */
+  field-sizing: content;
+  min-height: 3.25rem;
+  max-height: min(14rem, 35dvh);
+  padding: 0.125rem 0.375rem;
+  border: 0;
+  /* The frame around it shows the focus. */
+  outline: none;
+  background: none;
   /* 16px or more, otherwise iOS zooms in on focus. */
   font-size: 1rem;
-  line-height: 1.5;
-  padding: 0.625rem 0.75rem;
-  border: 1px solid var(--control-border);
-  border-radius: 0.5rem;
-  background: var(--surface);
+  line-height: 1.55;
   resize: none;
 }
 
@@ -296,59 +390,108 @@
   color: var(--text-muted);
 }
 
-.primaryButton,
-.secondaryButton {
-  min-width: 4.5rem;
-  min-height: 2.75rem;
-  padding: 0 1rem;
-  border: 1px solid var(--primary);
-  border-radius: 0.5rem;
-  font-weight: 600;
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 0.375rem;
+}
+
+.hint {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.send {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--control);
+  height: var(--control);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--on-primary);
   cursor: pointer;
   transition: opacity 150ms;
 }
 
-.primaryButton {
-  background: var(--primary);
-  color: var(--on-primary);
+.send:hover {
+  opacity: 0.85;
 }
 
-.primaryButton:hover {
-  opacity: 0.9;
-}
-
-.primaryButton:disabled {
-  border-color: var(--border);
-  background: var(--muted);
-  color: var(--text-muted);
+.send:disabled {
+  opacity: 0.3;
   cursor: not-allowed;
 }
 
-.secondaryButton {
-  background: var(--surface);
-  color: var(--primary);
+.stopMark {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 0.1875rem;
+  background: currentColor;
 }
 
-.textButton {
-  display: inline-flex;
-  align-items: center;
-  min-height: 2.75rem;
-  padding: 0 0.5rem;
-  border: 0;
+.examples {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  max-width: var(--column);
+  margin: 1.25rem auto 0;
+  padding: 0;
+  list-style: none;
+}
+
+.example {
+  min-height: var(--control);
+  padding: 0.25rem 0.875rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
   background: none;
-  color: var(--primary);
+  color: var(--text-muted);
+  font-size: 0.8125rem;
   cursor: pointer;
+  transition: background-color 150ms;
 }
 
-.textButton:hover {
-  text-decoration: underline;
+.example:hover {
+  background: var(--muted);
+  color: var(--text);
 }
 
 .disclaimer {
-  grid-column: 1 / -1;
-  margin: 0;
-  font-size: 0.8125rem;
+  padding-top: 0.625rem;
   color: var(--text-muted);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.chat[data-empty="true"] .disclaimer {
+  padding-top: 1.75rem;
+}
+
+.toEnd {
+  position: absolute;
+  bottom: calc(100% + 0.75rem);
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: var(--control);
+  height: var(--control);
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  transform: translateX(-50%);
+  cursor: pointer;
+}
+
+.toEnd:hover {
+  background: var(--muted);
 }
 
 .srOnly {
@@ -360,14 +503,27 @@
   white-space: nowrap;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .example,
-  .primaryButton,
-  .secondaryButton {
-    transition: none;
+/* Touch keyboards have no Shift + Enter to explain. */
+@media (pointer: coarse), (max-width: 40rem) {
+  .keys {
+    display: none;
+  }
+}
+
+@media (max-width: 40rem) {
+  .scroll {
+    padding: 0.5rem 1rem 1rem;
   }
 
-  .steps > li[aria-current="step"] {
-    animation: none;
+  .dock {
+    padding-inline: 0.75rem;
+  }
+
+  .greeting {
+    font-size: 1.25rem;
+  }
+
+  .input {
+    min-height: 2.25rem;
   }
 }
