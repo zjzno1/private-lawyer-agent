@@ -9,11 +9,12 @@ export { structuredOutput, type StructuredOptions, type StructuredResult } from 
 export type * from "./types";
 export { addUsage } from "./usage";
 
-export function createLLMProvider(env: Env): LLMProvider {
+/** `apiKey` replaces the configured key. The endpoint always comes from the configuration. */
+export function createLLMProvider(env: Env, apiKey = requireLlmApiKey(env)): LLMProvider {
   return new OpenAICompatibleProvider({
     vendor: env.LLM_VENDOR,
     baseURL: env.LLM_BASE_URL,
-    apiKey: requireLlmApiKey(env),
+    apiKey,
     models: { main: env.LLM_MODEL, fast: env.LLM_FAST_MODEL },
     timeoutMs: env.LLM_TIMEOUT_MS,
     maxRetries: env.LLM_MAX_RETRIES,

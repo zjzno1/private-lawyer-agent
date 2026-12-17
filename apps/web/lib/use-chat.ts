@@ -1,7 +1,8 @@
 "use client";
 
-import type { Answer, ChatBody, ChatEvent, ConversationTurn, Step } from "@pla/shared";
+import type { Answer, ApiError, ChatBody, ChatEvent, ConversationTurn, Step } from "@pla/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { getApiKey } from "./api-key";
 import {
   cancelRun,
   ChatRequestError,
@@ -21,6 +22,8 @@ export interface UiMessage {
   steps: Step[];
   answer?: Answer;
   error?: string;
+  /** The error can be solved by entering another API key. */
+  keyProblem?: boolean;
   /** The connection dropped and the client is reconnecting to the answer, which goes on on the server. */
   reconnecting?: boolean;
   /** When the question was sent, in ms since the epoch. Unknown for an answer picked up after a reload. */
@@ -46,6 +49,8 @@ export function toMessages(turns: ConversationTurn[]): UiMessage[] {
   });
 }
 
+const KEY_PROBLEMS: ReadonlySet<ApiError["code"]> = new Set(["llm_not_configured", "api_key_invalid", "api_key_no_balance"]);
+
 function applyEvent(message: UiMessage, event: ChatEvent): UiMessage {
   switch (event.type) {
     case "start":
@@ -57,7 +62,7 @@ function applyEvent(message: UiMessage, event: ChatEvent): UiMessage {
     case "done":
       return { ...message, status: "done", latencyMs: event.usage?.latencyMs };
     case "error":
-      return { ...message, status: "error", error: event.error.message };
+      return { ...message, status: "error", error: event.error.message, keyProblem: KEY_PROBLEMS.has(event.error.code) };
   }
 }
 
@@ -162,7 +167,8 @@ export function useChat() {
         update((m) => ({ ...m, status: "error", reconnecting: false, error: "连接中断，没能接上回答。请刷新页面查看，或重新回答。" }));
       } else {
         const error = err instanceof ChatRequestError ? err.message : "连接中断，请重试。";
-        update((m) => ({ ...m, status: "error", reconnecting: false, error }));
+        const keyProblem = err instanceof ChatRequestError && KEY_PROBLEMS.has(err.error.code);
+        update((m) => ({ ...m, status: "error", reconnecting: false, error, keyProblem }));
       }
     } finally {
       if (controllerRef.current === controller) {
@@ -174,7 +180,7 @@ export function useChat() {
   }, []);
 
   const run = useCallback(
-    (conversation: UiMessage[], body: ChatBody) => follow(conversation, (signal) => streamChat(body, signal), Date.now()),
+    (conversation: UiMessage[], body: ChatBody) => follow(conversation, (signal) => streamChat(body, signal, getApiKey()), Date.now()),
     [follow],
   );
 

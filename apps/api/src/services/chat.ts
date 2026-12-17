@@ -24,17 +24,26 @@ const MAX_HISTORY_TURNS = 10;
 const MAX_HISTORY_CHARS = 12_000;
 
 export interface ChatService {
-  /** Never throws: failures are reported as a final `error` event. */
-  stream(owner: string, body: ChatBody, signal: AbortSignal): AsyncIterable<ChatEvent>;
+  /** Never throws: failures are reported as a final `error` event. `apiKey` is the asker's own key, if any. */
+  stream(owner: string, body: ChatBody, signal: AbortSignal, apiKey?: string): AsyncIterable<ChatEvent>;
 }
 
 /** Where finished runs go. Recording never delays or breaks an answer. */
 export type RunLog = Pick<RunStore, "record">;
 
-/** `agent` is null when no LLM key is configured. */
-export function createChatService(agent: Agent | null, store: ConversationStore, runs?: RunLog): ChatService {
+/**
+ * `serverAgent` is null when no LLM key is configured. `agentFor` makes an agent that uses the asker's key; the
+ * key lives only as long as the answer takes and must never be stored or logged.
+ */
+export function createChatService(
+  serverAgent: Agent | null,
+  store: ConversationStore,
+  runs?: RunLog,
+  agentFor?: (apiKey: string) => Agent,
+): ChatService {
   return {
-    async *stream(owner, body, signal) {
+    async *stream(owner, body, signal, apiKey) {
+      const ownKey = apiKey !== undefined && agentFor !== undefined;
       let turn: OpenTurn | undefined;
       try {
         turn =
@@ -61,8 +70,9 @@ export function createChatService(agent: Agent | null, store: ConversationStore,
         yield { type: "done" };
         return;
       }
+      const agent = ownKey ? agentFor(apiKey) : serverAgent;
       if (!agent) {
-        yield { type: "error", error: { code: "llm_not_configured", message: "服务端尚未配置模型密钥。" } };
+        yield { type: "error", error: { code: "llm_not_configured", message: "请先填写你自己的 API key，再重新回答。" } };
         return;
       }
 
@@ -106,7 +116,7 @@ export function createChatService(agent: Agent | null, store: ConversationStore,
         outcome = "error";
         failure = failureCode(err);
         logError(err, steps);
-        yield { type: "error", error: toApiError(err) };
+        yield { type: "error", error: (ownKey && toOwnKeyError(err)) || toApiError(err) };
       } finally {
         // Not awaited: the client should not wait for bookkeeping, and a failure here must not reach it.
         void runs
@@ -186,6 +196,18 @@ const PUBLIC_ERRORS: Partial<Record<LLMErrorCode, ApiError>> = {
   schema_violation: LLM_INVALID_OUTPUT,
   output_truncated: LLM_INVALID_OUTPUT,
 };
+
+/** Problems only the owner of the key can solve, so they are told. */
+function toOwnKeyError(err: unknown): ApiError | undefined {
+  if (!(err instanceof LLMError)) return undefined;
+  if (err.code === "auth") {
+    return { code: "api_key_invalid", message: "你填写的 API key 无效或已停用，请检查后重新填写。" };
+  }
+  if (err.code === "insufficient_balance") {
+    return { code: "api_key_no_balance", message: "你的 API key 所属账户余额不足，请充值后重新回答。" };
+  }
+  return undefined;
+}
 
 function toApiError(err: unknown): ApiError {
   if (err instanceof AgentTimeoutError) return TIMEOUT;

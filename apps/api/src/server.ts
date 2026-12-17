@@ -1,8 +1,8 @@
 import { serve } from "@hono/node-server";
-import { createAgent } from "@pla/core/agent";
+import { createAgent, type Agent } from "@pla/core/agent";
 import { loadEnv } from "@pla/core/config";
 import { todayInChina } from "@pla/core/law";
-import { createLLMProvider } from "@pla/core/llm";
+import { createLLMProvider, type LLMProvider } from "@pla/core/llm";
 import { createEmbedderFromEnv, createRetriever } from "@pla/core/retrieval";
 import {
   createAccountStore,
@@ -46,25 +46,27 @@ const retriever = createRetriever({
   onDegraded: (err) => console.error("[api] embedding service failed:", err instanceof Error ? err.message : err),
 });
 
-// The API still starts without a key, so health checks and other routes keep working.
-const agent = env.LLM_API_KEY
-  ? createAgent({
-      llm: createLLMProvider(env),
-      retriever,
-      maxRevisions: env.AGENT_MAX_RETRIES,
-      maxSteps: env.AGENT_MAX_STEPS,
-      maxRunMs: env.AGENT_MAX_RUN_SECONDS * 1000,
-      today: todayInChina,
-      checkpointer: createCheckpointer(pool),
-    })
-  : null;
-if (!agent) console.warn("[api] LLM_API_KEY is not set; chat requests will return llm_not_configured");
+const checkpointer = createCheckpointer(pool);
+const agentWith = (llm: LLMProvider): Agent =>
+  createAgent({
+    llm,
+    retriever,
+    maxRevisions: env.AGENT_MAX_RETRIES,
+    maxSteps: env.AGENT_MAX_STEPS,
+    maxRunMs: env.AGENT_MAX_RUN_SECONDS * 1000,
+    today: todayInChina,
+    checkpointer,
+  });
+
+const serverAgent = env.LLM_API_KEY ? agentWith(createLLMProvider(env)) : null;
+if (!serverAgent) console.warn("[api] LLM_API_KEY is not set; visitors have to bring their own key");
 
 const app = createApp({
   probes: { db: () => pingDatabase(pool) },
   corsOrigins: env.CORS_ORIGINS,
   version: pkg.version,
-  chat: createChatService(agent, conversations, runs),
+  chat: createChatService(serverAgent, conversations, runs, (apiKey) => agentWith(createLLMProvider(env, apiKey))),
+  model: { model: env.LLM_MODEL, host: new URL(env.LLM_BASE_URL).host, keyRequired: !serverAgent },
   conversations: createConversationService(conversations, env.CONVERSATION_RETENTION_DAYS),
   laws: createLawService(retriever, todayInChina),
   rateLimiter,

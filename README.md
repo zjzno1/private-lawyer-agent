@@ -33,6 +33,7 @@ An open-source research assistant for Chinese contract and civil law. Ask a ques
 - **Hybrid retrieval.** Direct lookup of cited articles, BM25 over Chinese word segments and `bge-m3` vectors, merged with reciprocal rank fusion. Keyword search keeps working when the embedding service is down.
 - **Web app.** Progress steps while the answer is made, quotes that expand to the full article with the quoted words highlighted, conversation history, and a statute search page (`/laws`).
 - **Optional accounts.** User name and password, server-side sessions in an `HttpOnly` cookie; conversations follow the account to other devices.
+- **Bring your own key.** Visitors can enter their own model API key. It stays in their browser and goes along with each question; the server uses it for that answer and neither stores nor logs it. A public site can run without a key of its own.
 - **Reconnecting.** Answers run apart from the connection. A dropped connection resumes from the last event it saw without paying for the answer again.
 - **Resumable runs.** The agent's state is saved after every step, so retrying a failed answer continues from the last finished step.
 - **MCP server.** Three read-only tools (search, look up, verify a quote) for Claude Desktop, Cursor, Cline and other MCP clients.
@@ -95,6 +96,7 @@ Use `localhost` for both the web app and the API: `localhost` and `127.0.0.1` ar
 |---|---|
 | `/` | Ask, answer follow-up questions, stop an answer, expand a quote to the full article, open earlier conversations |
 | `/laws` | Search the statutes by keywords or citation (`合同法第114条`) for a given day, without a model |
+| `/api-key` | Enter, replace or remove your own model API key |
 | `/login` | Log in or create an account; conversations asked before move into it |
 | `/account` | Change the password (other devices are logged out), log out, delete the account |
 
@@ -129,12 +131,13 @@ All settings are environment variables, read from `.env` in development (see [.e
 
 | Variable | Default | Description |
 |---|---|---|
-| `LLM_API_KEY` | — | Required |
+| `LLM_API_KEY` | — | Pays for all questions. Empty: visitors need their own key, and the command-line tools that call the model do not run |
 | `LLM_BASE_URL` | `https://api.deepseek.com` | Any OpenAI-compatible endpoint |
 | `LLM_VENDOR` | `deepseek` | Set `openai-compatible` for other vendors, which stops DeepSeek-specific parameters |
 | `LLM_MODEL` / `LLM_FAST_MODEL` | `deepseek-flash` | Model for the analysis / for understanding the question |
 | `LLM_TIMEOUT_MS` / `LLM_MAX_RETRIES` | 60000 / 2 | Per call |
 | `EMBEDDING_BASE_URL` / `EMBEDDING_MODEL` / `EMBEDDING_DIMENSION` | Ollama / `bge-m3` / 1024 | Changing the model requires `pnpm data:index` |
+| `EMBEDDING_API_KEY` | — | Only for hosted embedding services |
 | `DATABASE_URL` | `postgres://pla:pla_dev@localhost:5433/pla` | |
 | `API_PORT` | 8787 | |
 | `CORS_ORIGINS` | `http://localhost:3010` | Comma-separated web app origins; other origins cannot make changing requests |
@@ -199,9 +202,12 @@ Without an account the client sends `Authorization: Bearer <token>`, a random to
 | `POST /chat` with `{"content"}` | Ask in a new conversation; the `start` event carries its id |
 | `POST /chat` with `{"conversationId", "content"}` | Ask a follow-up question |
 | `POST /chat` with `{"conversationId", "retry": true}` | Answer the last question if it has none yet, continuing from the last finished step; otherwise send the stored answer again |
+| `GET /model` | The model, the host it runs at and whether a key is needed |
 | `GET /conversations` | The 100 most recently used conversations |
 | `GET /conversations/:id` | All questions and answers |
 | `DELETE /conversations/:id` | Delete the conversation |
+
+With `X-LLM-API-Key: <key>` a question is paid for by that key instead of the server's.
 
 The history given to the model (the last ten questions) comes from the database, not from the client.
 

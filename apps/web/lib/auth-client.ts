@@ -6,6 +6,7 @@ import {
   type LoginResult,
   type PasswordChange,
 } from "@pla/shared";
+import { setApiKey } from "./api-key";
 import { request } from "./chat-client";
 import { resetVisitorToken } from "./visitor";
 
@@ -31,7 +32,7 @@ export async function register(credentials: Credentials): Promise<LoginResult> {
 
 export async function logOut(): Promise<void> {
   await request("/auth/logout", { method: "POST" });
-  resetVisitorToken();
+  forgetVisitor();
 }
 
 export async function changePassword(change: PasswordChange): Promise<void> {
@@ -40,5 +41,11 @@ export async function changePassword(change: PasswordChange): Promise<void> {
 
 export async function deleteAccount(password: string): Promise<void> {
   await request("/auth/account", { ...json({ password }), method: "DELETE" });
+  forgetVisitor();
+}
+
+/** Whoever uses this browser next must neither continue the conversations nor spend the key. */
+function forgetVisitor(): void {
   resetVisitorToken();
+  setApiKey(undefined);
 }

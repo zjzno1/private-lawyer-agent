@@ -44,6 +44,7 @@ services:
     environment:
       DATABASE_URL: *database-url
       EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL_DOCKER:-http://ollama:11434/v1}
+      EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-bge-m3}
     extra_hosts: ["host.docker.internal:host-gateway"]
     depends_on:
@@ -59,10 +60,11 @@ services:
       API_PORT: 8787
       LLM_VENDOR: ${LLM_VENDOR:-deepseek}
       LLM_BASE_URL: ${LLM_BASE_URL:-https://api.deepseek.com}
-      LLM_API_KEY: ${LLM_API_KEY:?Set LLM_API_KEY in .env}
+      LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_MODEL: ${LLM_MODEL:-deepseek-flash}
       LLM_FAST_MODEL: ${LLM_FAST_MODEL:-deepseek-flash}
       EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL_DOCKER:-http://ollama:11434/v1}
+      EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-bge-m3}
       # The address visitors open the web app at; requests from elsewhere are refused by the browser.
       CORS_ORIGINS: ${PUBLIC_WEB_URL:-http://localhost:8080}

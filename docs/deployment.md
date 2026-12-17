@@ -22,7 +22,7 @@ Edit `.env`:
 
 | Variable | Value |
 |---|---|
-| `LLM_API_KEY` | Your key |
+| `LLM_API_KEY` | Your key, which pays for every question. Leave it empty for a site where visitors use only their own keys |
 | `POSTGRES_PASSWORD` | A long random password (`openssl rand -hex 24`). Set it before the first start: it is written into the database volume then |
 | `PUBLIC_WEB_URL` | The address visitors open, e.g. `https://law.example.com` |
 | `PUBLIC_API_URL` | The address the browser uses for the API, e.g. `https://api.law.example.com` |

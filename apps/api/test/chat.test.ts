@@ -45,12 +45,14 @@ function appWith(
   rateLimiter = unlimited,
   clientIpHeader?: string,
   runs?: RunLog,
+  agentFor?: (apiKey: string) => Agent,
 ) {
   return createApp({
     probes: { db: async () => true },
     corsOrigins: ["http://localhost:3010"],
     version: "0.0.0-test",
-    chat: createChatService(agent, store, runs),
+    chat: createChatService(agent, store, runs, agentFor),
+    model: { model: "fake", host: "llm.example", keyRequired: agent === null },
     conversations: createConversationService(store, 90),
     rateLimiter,
     laws: { search: unusedSearch },
@@ -468,5 +470,81 @@ describe("run records", () => {
     await (await post(appRecording(tracing(ANSWER), log, memoryStore(turns)), { conversationId: ID, retry: true })).text();
     await (await post(appRecording(tracing(ANSWER), log, memoryStore([], { ask: async () => undefined })), question())).text();
     expect(log.record).not.toHaveBeenCalled();
+  });
+});
+
+describe("the asker's own API key", () => {
+  const KEY = "sk-visitor-0123456789";
+  const withKey = (value: string) => ({ ...AUTH, "X-LLM-API-Key": value });
+  const ownAgent = (agent: Agent) => vi.fn((_apiKey: string) => agent);
+  const app = (server: Agent | null, agentFor: (apiKey: string) => Agent, store = memoryStore()) =>
+    appWith(server, undefined, store, unlimited, undefined, undefined, agentFor);
+  const failing = (code: "auth" | "insufficient_balance" | "rate_limit") =>
+    ownAgent(scripted(STEP, new LLMError(code, `failed with ${KEY}`)));
+
+  it("answers with it although the server has no key", async () => {
+    const agentFor = ownAgent(scripted(STEP, ANSWER));
+    const res = await post(app(null, agentFor), question(), withKey(KEY));
+    expect(parseEvents(await res.text()).map((e) => e.type)).toEqual(["start", "step", "answer", "done"]);
+    expect(agentFor).toHaveBeenCalledExactlyOnceWith(KEY);
+  });
+
+  it("prefers it to the server's key, and uses the server's key without it", async () => {
+    const agentFor = ownAgent(scripted(ANSWER));
+    const server = { version: "server", run: vi.fn(scripted(ANSWER).run) };
+    await (await post(app(server, agentFor), question(), withKey(KEY))).text();
+    expect(server.run).not.toHaveBeenCalled();
+    await (await post(app(server, agentFor), question(), withKey(""))).text();
+    expect(server.run).toHaveBeenCalledOnce();
+    expect(agentFor).toHaveBeenCalledOnce();
+  });
+
+  it("asks for a key when neither side has one", async () => {
+    const res = await post(app(null, ownAgent(scripted(ANSWER))), question());
+    expect(parseEvents(await res.text()).at(-1)).toMatchObject({ type: "error", error: { code: "llm_not_configured" } });
+  });
+
+  it.each(["short", "sk with spaces 123", "k".repeat(257)])("refuses %j before storing the question", async (value) => {
+    const turns: ConversationTurn[] = [];
+    const agentFor = ownAgent(scripted(ANSWER));
+    const res = await post(app(null, agentFor, memoryStore(turns)), question(), withKey(value));
+    expect(res.status).toBe(400);
+    const body = await res.text();
+    expect(JSON.parse(body)).toMatchObject({ error: { code: "api_key_invalid" } });
+    expect(body).not.toContain(value);
+    expect(turns).toHaveLength(0);
+    expect(agentFor).not.toHaveBeenCalled();
+  });
+
+  it("tells its owner about a rejected key or an empty account", async () => {
+    const last = async (agentFor: (apiKey: string) => Agent) =>
+      parseEvents(await (await post(app(null, agentFor), question(), withKey(KEY))).text()).at(-1);
+    expect(await last(failing("auth"))).toMatchObject({ error: { code: "api_key_invalid" } });
+    expect(await last(failing("insufficient_balance"))).toMatchObject({ error: { code: "api_key_no_balance" } });
+    expect(await last(failing("rate_limit"))).toMatchObject({ error: { code: "llm_busy" } });
+  });
+
+  it("does not tell visitors about problems of the server's key", async () => {
+    const res = await post(appWith(scripted(new LLMError("insufficient_balance", "x"))), question());
+    expect(parseEvents(await res.text()).at(-1)).toMatchObject({ error: { code: "llm_unavailable" } });
+  });
+
+  it("never logs, stores or returns it", async () => {
+    const turns: ConversationTurn[] = [];
+    const runs = { record: vi.fn(async () => {}) };
+    const res = await post(
+      appWith(null, undefined, memoryStore(turns), unlimited, undefined, runs, failing("auth")),
+      question(),
+      withKey(KEY),
+    );
+    const seen = [await res.text(), turns, runs.record.mock.calls, vi.mocked(console.log).mock.calls, vi.mocked(console.error).mock.calls];
+    expect(runs.record).toHaveBeenCalledOnce();
+    expect(JSON.stringify(seen)).not.toContain(KEY);
+  });
+
+  it("GET /model says whether a key is needed", async () => {
+    const info = async (agent: Agent | null) => (await appWith(agent).request("/api/v1/model")).json();
+    expect(await info(null)).toEqual({ model: "fake", host: "llm.example", keyRequired: true });
+    expect(await info(scripted(ANSWER))).toMatchObject({ keyRequired: false });
   });
 });

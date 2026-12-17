@@ -35,7 +35,8 @@ export const EnvSchema = z.object({
   // "deepseek" sends DeepSeek's thinking parameters; use "openai-compatible" for any other endpoint.
   LLM_VENDOR: z.enum(["deepseek", "openai-compatible"]).default("deepseek"),
   LLM_BASE_URL: z.url().default("https://api.deepseek.com"),
-  // Optional here: only components that actually call the LLM require it (see requireLlmApiKey).
+  // Optional: without it the API answers only visitors who bring their own key. Command-line tools require
+  // it (see requireLlmApiKey).
   LLM_API_KEY: optionalString,
   LLM_MODEL: z.string().min(1).default("deepseek-flash"),
   LLM_FAST_MODEL: z.string().min(1).default("deepseek-flash"),
@@ -43,6 +44,8 @@ export const EnvSchema = z.object({
   LLM_MAX_RETRIES: z.coerce.number().int().min(0).max(5).default(2),
 
   EMBEDDING_BASE_URL: z.url().default("http://localhost:11434/v1"),
+  // Only for hosted embedding services; Ollama needs none.
+  EMBEDDING_API_KEY: optionalString,
   EMBEDDING_MODEL: z.string().min(1).default("bge-m3"),
   EMBEDDING_DIMENSION: z.coerce.number().int().positive().default(1024),
 

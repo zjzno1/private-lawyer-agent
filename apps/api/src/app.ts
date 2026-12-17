@@ -1,3 +1,4 @@
+import type { ModelInfo } from "@pla/shared";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { authRoutes } from "./routes/auth";
@@ -20,6 +21,8 @@ export interface AppDeps {
   corsOrigins: string[];
   version: string;
   chat: ChatService;
+  /** Shown to visitors, who decide whether to send their key there. */
+  model?: ModelInfo;
   conversations: ConversationService;
   laws: LawService;
   rateLimiter: RateLimiter;
@@ -45,6 +48,7 @@ export function createApp(deps: AppDeps): Hono<OwnerEnv> {
   app.use("/api/*", identify(deps.auth?.service, cookie));
 
   app.route("/", healthRoutes(deps.probes, deps.version));
+  if (deps.model) app.get("/api/v1/model", (c) => c.json(deps.model));
   app.route("/api/v1", chatRoutes(deps.chat, deps.rateLimiter, runs, deps.chatOptions));
   app.route("/api/v1/conversations", conversationRoutes(deps.conversations));
   app.route("/api/v1/laws", lawRoutes(deps.laws, deps.chatOptions?.clientIpHeader));

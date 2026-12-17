@@ -1,5 +1,6 @@
 import {
   ActiveRunSchema,
+  API_KEY_HEADER,
   ApiErrorSchema,
   ChatEventSchema,
   ConversationListSchema,
@@ -65,12 +66,15 @@ async function* readEvents(res: Response): AsyncGenerator<StreamedEvent> {
   throw new StreamInterruptedError("Stream ended before completion");
 }
 
-/** Streams one answer. Throws if the request is rejected or the stream ends without a final event. */
-export async function* streamChat(body: ChatBody, signal: AbortSignal): AsyncGenerator<StreamedEvent> {
+/**
+ * Streams one answer, paid for with `apiKey` if given. Throws if the request is rejected or the stream ends
+ * without a final event.
+ */
+export async function* streamChat(body: ChatBody, signal: AbortSignal, apiKey?: string): AsyncGenerator<StreamedEvent> {
   yield* readEvents(
     await request("/chat", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...(apiKey ? { [API_KEY_HEADER]: apiKey } : {}) },
       body: JSON.stringify(body),
       signal,
     }),

@@ -33,6 +33,7 @@
 - **混合检索**：问题里点名的条文直接查找，再加中文分词的 BM25 和 `bge-m3` 向量检索，用倒数排名融合（RRF）合并。向量服务不可用时，关键词检索照常工作。
 - **网页**：回答过程中显示进度步骤；引文可展开全文并高亮被引的句子；历史对话；查法条页面（`/laws`）。
 - **可选账号**：用户名加密码，服务端会话存在 `HttpOnly` Cookie 里；登录后在其他设备也能看到对话。
+- **自带 API key**：访客可以填写自己的模型 API key。key 只存在访客的浏览器里，随问题发送；服务器只用它生成这次回答，不入库也不写日志。公开站点自己可以不配置 key。
 - **断线续传**：回答和连接分离。连接断开后从最后收到的事件接着读，不用重新花钱生成。
 - **失败可续跑**：Agent 每完成一步就保存状态，重新回答时从最后完成的步骤继续。
 - **MCP 服务**：三个只读工具（检索、取原文、核对引文），可接入 Claude Desktop、Cursor、Cline 等 MCP 客户端。
@@ -95,6 +96,7 @@ pnpm dev                      # API 在 :8787，网页在 :3010
 |---|---|
 | `/` | 提问、回答追问、停止回答、展开引文看全文、打开历史对话 |
 | `/laws` | 按关键词或条号（如 `合同法第114条`）查某一天有效的法条，不经过大模型 |
+| `/api-key` | 填写、更换或删除自己的模型 API key |
 | `/login` | 登录或注册；登录前的对话会并入账号 |
 | `/account` | 修改密码（其他设备随之下线）、退出登录、注销账号 |
 
@@ -129,12 +131,13 @@ curl -N localhost:8787/api/v1/chat \
 
 | 变量 | 默认值 | 说明 |
 |---|---|---|
-| `LLM_API_KEY` | — | 必填 |
+| `LLM_API_KEY` | — | 为所有提问付费。留空时访客必须填写自己的 key，需要调用模型的命令行工具也不能用 |
 | `LLM_BASE_URL` | `https://api.deepseek.com` | 任意 OpenAI 兼容接口 |
 | `LLM_VENDOR` | `deepseek` | 其他厂商设为 `openai-compatible`，不再发送 DeepSeek 专有参数 |
 | `LLM_MODEL` / `LLM_FAST_MODEL` | `deepseek-flash` | 分析用的模型 / 理解问题用的模型 |
 | `LLM_TIMEOUT_MS` / `LLM_MAX_RETRIES` | 60000 / 2 | 每次调用的超时和重试次数 |
 | `EMBEDDING_BASE_URL` / `EMBEDDING_MODEL` / `EMBEDDING_DIMENSION` | Ollama / `bge-m3` / 1024 | 换模型后要重新执行 `pnpm data:index` |
+| `EMBEDDING_API_KEY` | — | 只有托管的向量服务需要 |
 | `DATABASE_URL` | `postgres://pla:pla_dev@localhost:5433/pla` | |
 | `API_PORT` | 8787 | |
 | `CORS_ORIGINS` | `http://localhost:3010` | 网页地址，逗号分隔；其他来源不能发起修改类请求 |
@@ -199,9 +202,12 @@ docs/             部署和安全说明
 | `POST /chat`，`{"content"}` | 在新对话里提问；`start` 事件里带对话 id |
 | `POST /chat`，`{"conversationId", "content"}` | 追问 |
 | `POST /chat`，`{"conversationId", "retry": true}` | 上一个问题还没有回答时重新回答，从最后完成的步骤继续；已有回答则重新发送 |
+| `GET /model` | 使用的模型、模型服务的主机名、是否需要自带 key |
 | `GET /conversations` | 最近使用的 100 个对话 |
 | `GET /conversations/:id` | 对话里的全部问题和回答 |
 | `DELETE /conversations/:id` | 删除对话 |
+
+`POST /chat` 可以带 `X-LLM-API-Key: <key>`，这次回答就用这个 key 付费，不用服务器的。
 
 交给模型的历史（最近十个问题）从数据库读取，不信任客户端传来的内容。
 

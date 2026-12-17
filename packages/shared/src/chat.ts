@@ -38,6 +38,21 @@ export const ChatBodySchema = z.union([
 ]);
 export type ChatBody = z.infer<typeof ChatBodySchema>;
 
+/** Header of `POST /api/v1/chat` with the asker's own model API key. */
+export const API_KEY_HEADER = "X-LLM-API-Key";
+/** Vendors use different formats, so only what can stand in a header is checked. */
+export const ApiKeySchema = z.string().trim().regex(/^[\x21-\x7e]{8,256}$/);
+
+/** Response of `GET /api/v1/model`: which model answers, and whether the asker has to bring a key. */
+export const ModelInfoSchema = z.object({
+  model: z.string(),
+  /** Host the key is sent to, e.g. "api.deepseek.com". */
+  host: z.string(),
+  /** True if the server has no key of its own. */
+  keyRequired: z.boolean(),
+});
+export type ModelInfo = z.infer<typeof ModelInfoSchema>;
+
 export const ApiErrorCodeSchema = z.enum([
   "invalid_request",
   "unauthorized",
@@ -47,6 +62,8 @@ export const ApiErrorCodeSchema = z.enum([
   "not_found",
   "internal_error",
   "llm_not_configured",
+  "api_key_invalid",
+  "api_key_no_balance",
   "llm_busy",
   "llm_timeout",
   "llm_unavailable",

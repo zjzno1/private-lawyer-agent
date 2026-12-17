@@ -205,6 +205,10 @@
   transition: background-color 150ms;
 }
 
+a.action {
+  text-decoration: none;
+}
+
 .action:hover,
 .action[aria-expanded="true"] {
   background: var(--muted);
@@ -349,6 +353,15 @@ details[open] > summary > .chevron {
   padding: 0 1.5rem max(0.75rem, env(safe-area-inset-bottom));
 }
 
+.keyNotice {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0 0.75rem 0.625rem;
+  font-size: 0.875rem;
+}
+
+.keyNotice,
 .composer,
 .disclaimer {
   max-width: var(--column);
@@ -456,7 +469,12 @@ details[open] > summary > .chevron {
   transition: background-color 150ms;
 }
 
-.example:hover {
+.example:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.example:hover:not(:disabled) {
   background: var(--muted);
   color: var(--text);
 }

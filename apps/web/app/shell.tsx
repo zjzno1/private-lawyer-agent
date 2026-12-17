@@ -23,7 +23,7 @@ interface ChatActions {
 }
 
 interface Props {
-  current?: "laws";
+  current?: "laws" | "api-key";
   chat?: ChatActions;
   children: ReactNode;
 }
@@ -202,6 +202,10 @@ function Sidebar({ current, onHide, hideLabel, onNew, history }: SidebarProps) {
       <Link href="/laws" className={styles.open} aria-current={current === "laws" ? "page" : undefined}>
         <Icon name="book" />
         查法条
+      </Link>
+      <Link href="/api-key" className={styles.open} aria-current={current === "api-key" ? "page" : undefined}>
+        <Icon name="key" />
+        API key
       </Link>
       {searching && (
         <input

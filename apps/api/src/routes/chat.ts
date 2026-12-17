@@ -1,4 +1,4 @@
-import { ChatBodySchema } from "@pla/shared";
+import { API_KEY_HEADER, ApiKeySchema, ChatBodySchema } from "@pla/shared";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { streamSSE } from "hono/streaming";
@@ -83,6 +83,10 @@ export function chatRoutes(
       const body = await readBody(c, ChatBodySchema);
       if (!body.ok) return body.response;
 
+      // Optional. An empty header counts as none; a malformed key is refused before it costs a question.
+      const apiKey = ApiKeySchema.optional().safeParse(c.req.header(API_KEY_HEADER) || undefined);
+      if (!apiKey.success) return c.json(errorBody("api_key_invalid", "API key 的格式不正确，请重新填写。"), 400);
+
       const owner = c.get("owner");
       // Counted after validation, so that a malformed request costs the visitor nothing.
       const admission = await limiter.admit(clientAddress(c, clientIpHeader), owner);
@@ -93,7 +97,7 @@ export function chatRoutes(
 
       // The place is held until the answer ends, not until this connection does.
       const keepAlive = Boolean(c.get("session"));
-      const runId = runs.start(owner, keepAlive, (signal) => chat.stream(owner, body.data, signal), admission.release);
+      const runId = runs.start(owner, keepAlive, (signal) => chat.stream(owner, body.data, signal, apiKey.data), admission.release);
       return streamRun(c, runs, runId, 0, heartbeatMs, true);
     },
   );
