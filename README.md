@@ -37,7 +37,7 @@ An open-source research assistant for Chinese contract and civil law. Ask a ques
 - **Resumable runs.** The agent's state is saved after every step, so retrying a failed answer continues from the last finished step.
 - **MCP server.** Three read-only tools (search, look up, verify a quote) for Claude Desktop, Cursor, Cline and other MCP clients.
 - **Cost control and observability.** Per-address and site-wide limits, and one record per run with the duration, tokens and estimated cost of every step. Records contain no questions or answers.
-- **Measured.** Retrieval, multiple-choice exam and prompt-injection evaluations ship with the code.
+- **Measured.** On 39 unseen exam questions, 92% of answers were right with every quote word for word, against 77% for the same model without retrieval ([details and limits](#retrieval-and-answer-quality)). The retrieval, exam and prompt-injection evaluations ship with the code.
 
 ## How an answer is made
 
@@ -297,19 +297,25 @@ Every search takes a date and only considers the laws in force on that day. On 4
 
 The set is small (one query is 2.5 points) and its labels were checked against the statute text but not reviewed by a lawyer.
 
-`pnpm eval:exam` puts multiple-choice questions to the agent and to the same model answering from memory. An answer counts only if exactly the correct options are chosen. On 28 civil-law questions from [LexEval](https://github.com/CSHaitao/LexEval), three runs each, with `deepseek-flash`:
+`pnpm eval:exam` puts multiple-choice questions to the agent and to the same model answering from memory, with the same reasoning effort. A question counts as correct only if exactly the right options are chosen. Below are 39 civil-law questions (property, personality rights, family, succession, torts) from China's 2022–2025 national legal professional exams, none of them used while developing the agent; two runs each, with `deepseek-flash`:
 
 | | Agent | Same model, no retrieval |
 |---|---|---|
-| Correct | 74 of 84 | 76 of 84 |
-| Quotes identical to the statute | 471 of 471 | 468 of 491 |
-| Median time | 14–16 s | 11–13 s |
+| **Correct, and every checkable quote word for word** | **72 of 78 (92%)** | 60 of 78 (77%) |
+| Correct, forgiving small slips in Civil Code quotes | 72 of 78 (92%) | 66 of 78 (85%) |
+| Correct options, quotes ignored | 72 of 78 (92%) | 70 of 78 (90%) |
+| Median time | 29 s | 23 s |
+| Cost per answer | $0.0057 | $0.0049 |
 
-Retrieval did not raise the score; the difference is within the margin of error. What it changes is that every quote is real, while the model alone sometimes invents or misattributes statute text even when its answer is right. The questions have been public for years, so do not read the score as accuracy on real cases. They are not part of this repository; the file format is one JSON object per line:
+**The agent gives 15 points more answers that are right and quoted word for word** (95% interval 6 to 26 points, resampling questions). The gain is in the quotes, not in choosing options: there the 3-point difference is within the margin of error. Most of the model's misquotes on this set are a few wrong words; the rest cite the wrong article or rewrite the rule. All 527 of the agent's quotes match the statute, because answers are checked against it before they are shown. Quotes from laws outside the database cannot be checked and are not counted against either side.
+
+The set is small, and exam questions are not real cases. The questions are not part of this repository; the file format is one JSON object per line:
 
 ```json
 {"id": "q1", "split": "dev", "topic": "合同", "asOf": "2026-12-01", "question": "…", "options": {"A": "…", "B": "…", "C": "…", "D": "…"}, "answer": ["A", "C"], "expected": ["civil-code-2020:586"]}
 ```
+
+An optional `"kind"` (`"single"`, `"multiple"` or `"indefinite"`) is the question type printed on the exam paper; both sides are told it, as they were in the run above.
 
 ## Security and privacy
 
