@@ -9,7 +9,7 @@ import { estimateCostUsd } from "./pricing";
 import { waitBeforeRetry } from "./retry";
 import type { ChatChunk, ChatRequest, ChatResult, FinishReason, LLMProvider, ModelTier, Usage } from "./types";
 
-/** "deepseek" enables DeepSeek's extra request parameters; other vendors may reject them. */
+/** "deepseek" 会启用 DeepSeek 的额外请求参数；其他厂商可能拒绝这些参数。 */
 export type LLMVendor = "deepseek" | "openai-compatible";
 
 export interface OpenAICompatibleOptions {
@@ -17,22 +17,22 @@ export interface OpenAICompatibleOptions {
   baseURL: string;
   apiKey: string;
   models: Record<ModelTier, string>;
-  /** Non-streaming: limit for one whole attempt. Streaming: longest allowed gap between chunks. */
+  /** 非流式：整次请求的时间上限。流式：两个片段之间允许的最长间隔。 */
   timeoutMs: number;
   maxRetries: number;
-  /** Test seam. */
+  /** 供测试替换网络请求。 */
   fetch?: typeof globalThis.fetch;
 }
 
+// DeepSeek 专有的参数，SDK 的类型里没有，所以自己定义。
 type VendorParams = { thinking?: { type: "enabled" | "disabled" }; reasoning_effort?: "low" | "high" | "max" };
 type RequestBody = Omit<ChatCompletionCreateParamsNonStreaming, "stream" | "reasoning_effort"> & VendorParams;
 
 type RawUsage = NonNullable<ChatCompletion["usage"]>;
 
 /**
- * Cancels an attempt on caller abort or timeout, and remembers which of the two happened.
- * For streams the SDK's own timeout stops counting once the response headers arrive. DeepSeek sends
- * headers early and then keep-alive comments while a request is queued, so it would never fire.
+ * 在调用方取消或超时时中断请求，并记住是哪一种原因。对于流式请求，SDK 自带的超时在收到响应头后就不再计时。而
+ * DeepSeek 会很早发送响应头，排队期间再不断发送保活注释，所以 SDK 的超时永远不会触发。
  */
 class AttemptGuard {
   private readonly controller = new AbortController();
@@ -52,7 +52,7 @@ class AttemptGuard {
     return this.controller.signal;
   }
 
-  /** Restarts the countdown. */
+  /** 重新开始倒计时。流式请求每收到一个片段就调用一次。 */
   touch(): void {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => {
@@ -61,27 +61,31 @@ class AttemptGuard {
     }, this.timeoutMs);
   }
 
-  /** The reason this guard cancelled the attempt, if it did. */
+  /** 如果是这里中断了请求，返回对应的原因。 */
   cancellation(cause?: unknown): LLMError | undefined {
     if (this.callerSignal?.aborted) return new LLMError("aborted", "LLM request aborted", { cause });
     if (this.timedOut) return new LLMError("timeout", `No LLM response within ${this.timeoutMs} ms`, { cause });
     return undefined;
   }
 
+  /** 清理定时器和监听器，每次尝试结束后都要调用，否则会泄漏。 */
   dispose(): void {
     clearTimeout(this.timer);
     this.callerSignal?.removeEventListener("abort", this.onCallerAbort);
   }
 
   private readonly onCallerAbort = (): void => this.controller.abort();
+// 用箭头函数属性而不是方法：this 固定，并且 removeEventListener 能拿到同一个引用。
 }
 
+/** 把厂商的结束原因转换为统一的类型；意外的原因当作错误处理。 */
 function mapFinishReason(reason: string): FinishReason {
   if (reason === "stop" || reason === "length" || reason === "content_filter") return reason;
-  // DeepSeek reports "insufficient_system_resource" when it interrupts a generation under load.
+  // DeepSeek 因负载过高而中断生成时，会报告 "insufficient_system_resource"。
   throw new LLMError("provider", `LLM stopped unexpectedly (${reason})`);
 }
 
+/** 适用于所有兼容 OpenAI 接口的模型服务，负责超时、重试、流式读取和用量统计。 */
 export class OpenAICompatibleProvider implements LLMProvider {
   private readonly client: OpenAI;
 
@@ -89,21 +93,23 @@ export class OpenAICompatibleProvider implements LLMProvider {
     this.client = new OpenAI({
       baseURL: options.baseURL,
       apiKey: options.apiKey,
-      // Retries are handled here so that attempts are counted and streams are never replayed.
+      // 重试由这里处理，这样才能统计尝试次数，并保证流不会重放。
       maxRetries: 0,
       timeout: options.timeoutMs,
-      // The SDK logs raw payloads on parse errors; those may contain user input.
+      // SDK 在解析出错时会把原始内容写进日志，其中可能有用户输入，所以关闭。
       logLevel: "off",
       ...(options.fetch ? { fetch: options.fetch } : {}),
     });
   }
 
+  /** 非流式请求：等待完整回复。可重试的错误会自动重试。 */
   async chat(req: ChatRequest): Promise<ChatResult> {
     const body = this.buildBody(req);
     const startedAt = Date.now();
 
     const timeoutMs = req.timeoutMs ?? this.options.timeoutMs;
 
+    // 没有循环条件：成功时 return，不能再重试时由 waitBeforeRetry 抛出错误。
     for (let attempt = 0; ; attempt++) {
       const guard = new AttemptGuard(timeoutMs, req.signal);
       try {
@@ -116,6 +122,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
         return {
           text: choice.message.content ?? "",
           finishReason: mapFinishReason(choice.finish_reason),
+          // 优先判断是否由 guard 中断，否则 SDK 只会报告笼统的“已取消”。
           usage: this.buildUsage(body.model, res.usage, startedAt, attempt + 1),
         };
       } catch (err) {
@@ -127,6 +134,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
     }
   }
 
+  /** 流式请求：逐段产生内容。只有在还没输出任何内容时才会重试。 */
   async *stream(req: ChatRequest): AsyncGenerator<ChatChunk> {
     const body = this.buildBody(req);
     const startedAt = Date.now();
@@ -144,13 +152,14 @@ export class OpenAICompatibleProvider implements LLMProvider {
         return;
       } catch (err) {
         const error = guard.cancellation(err) ?? toLLMError(err);
-        // Once the caller has shown some output, a retry would produce a second, different answer.
+        // 调用方一旦展示了部分内容，重试就会产生第二份不同的回答，所以直接报错。
         if (emitted) throw error;
         await waitBeforeRetry(error, attempt, this.options.maxRetries, req.signal);
       } finally {
         guard.dispose();
       }
     }
+  /** 执行一次流式请求，把厂商的事件转换为统一的 ChatChunk。 */
   }
 
   private async *streamOnce(
@@ -171,11 +180,12 @@ export class OpenAICompatibleProvider implements LLMProvider {
 
     for await (const event of events) {
       guard.touch();
-      // With include_usage the final event has an empty `choices` array and only carries usage.
+      // 开启 include_usage 后，最后一个事件的 `choices` 是空数组，只携带用量。
       if (event.usage) usage = event.usage;
       const choice = event.choices[0];
       if (!choice) continue;
 
+      // 思考过程的文字不外传，只通知一次“正在思考”。
       const delta = choice.delta as { content?: string | null; reasoning_content?: string | null };
       if (delta.reasoning_content && !thinkingReported) {
         thinkingReported = true;
@@ -185,8 +195,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
       if (choice.finish_reason) finish = choice.finish_reason;
     }
 
-    // The SDK ends the loop silently when the request is aborted, and a dropped connection can also
-    // look like a normal end. Without these checks a half answer would pass as a complete one.
+    // 请求被取消时，SDK 会静默结束循环；连接断开有时也像正常结束。没有下面的检查，半截回答就会被当成完整的。
     const cancelled = guard.cancellation();
     if (cancelled) throw cancelled;
     if (!finish) throw new LLMError("network", "LLM stream ended before completion");
@@ -198,6 +207,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
     };
   }
 
+  /** 把统一的请求格式转换为接口参数；没有指定的选项不发送。 */
   private buildBody(req: ChatRequest): RequestBody {
     return {
       model: this.options.models[req.tier ?? "main"],
@@ -209,14 +219,16 @@ export class OpenAICompatibleProvider implements LLMProvider {
     };
   }
 
+  /** 厂商专有参数。非 DeepSeek 时返回空对象。 */
   private vendorParams(req: ChatRequest): VendorParams {
     if (this.options.vendor !== "deepseek") return {};
-    // DeepSeek reasons by default, so "off" has to be sent explicitly.
+    // DeepSeek 默认开启思考，所以 "off" 必须明确发送。
     const thinking = req.thinking ?? "off";
     if (thinking === "off") return { thinking: { type: "disabled" } };
     return { thinking: { type: "enabled" }, reasoning_effort: thinking };
   }
 
+  /** 汇总用量。latencyMs 从第一次尝试开始计算，包含重试的等待时间。 */
   private buildUsage(model: string, raw: RawUsage | undefined, startedAt: number, attempts: number): Usage {
     const tokens = {
       inputTokens: raw?.prompt_tokens ?? 0,

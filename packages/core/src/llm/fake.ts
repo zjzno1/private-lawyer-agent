@@ -1,16 +1,17 @@
 import { LLMError } from "./errors";
 import type { ChatChunk, ChatRequest, ChatResult, FinishReason, LLMProvider, Usage } from "./types";
 
+/** 一条预设回复。 */
 export interface FakeReply {
   text: string;
   finishReason?: FinishReason;
-  /** Emit a "thinking" chunk first when streaming. */
+  /** 流式输出时，先发送一个 "thinking" 片段。 */
   thinking?: boolean;
-  /** Fail after `text` has been streamed. */
+  /** 输出完 `text` 之后再失败，用来模拟中途断线。 */
   failAfter?: Error;
 }
 
-/** Scripted provider for tests: replies come from a queue and every request is recorded. */
+/** 测试用的模型：按队列顺序返回预设回复，并记录每次请求。 */
 export class FakeProvider implements LLMProvider {
   readonly requests: ChatRequest[] = [];
   private readonly queue: (FakeReply | Error)[];
@@ -27,6 +28,7 @@ export class FakeProvider implements LLMProvider {
   async *stream(req: ChatRequest): AsyncGenerator<ChatChunk> {
     const reply = this.next(req);
     if (reply.thinking) yield { type: "thinking" };
+    // 逐字输出，模拟真实的流式响应。
     for (const char of reply.text) {
       if (req.signal?.aborted) throw new LLMError("aborted", "LLM request aborted");
       yield { type: "text", text: char };
@@ -35,6 +37,7 @@ export class FakeProvider implements LLMProvider {
     yield { type: "done", finishReason: reply.finishReason ?? "stop", usage: fakeUsage(reply.text) };
   }
 
+  /** 记录请求并取出下一条回复。signal 无法克隆，所以去掉。 */
   private next(req: ChatRequest): FakeReply {
     this.requests.push(structuredClone({ ...req, signal: undefined }));
     const reply = this.queue.shift();
@@ -44,6 +47,7 @@ export class FakeProvider implements LLMProvider {
   }
 }
 
+/** 固定的假用量，输出 token 数等于文字长度。 */
 function fakeUsage(text: string): Usage {
   return {
     model: "fake",

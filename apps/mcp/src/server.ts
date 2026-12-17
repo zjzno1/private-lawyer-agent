@@ -7,11 +7,12 @@ import { z } from "zod";
 
 export interface LegalServerOptions {
   retriever: Retriever;
-  /** Current date in China as "YYYY-MM-DD", used when the caller gives no date. */
+  /** 中国的当前日期，格式 "YYYY-MM-DD"，调用方没有提供日期时使用。 */
   today: () => string;
   version: string;
 }
 
+// 多个工具共用的参数。describe 的内容会发给模型，所以保留英文原文。
 const AS_OF = z
   .string()
   .refine(isCalendarDate, "Use an existing day written as YYYY-MM-DD")
@@ -23,29 +24,31 @@ const CITATION = z
   .max(60)
   .describe('One article with the law\'s name, e.g. "民法典第586条" or "合同法第一百一十四条". An article number alone is not enough.');
 
-/** Every tool only reads public statute text: no writes, no network calls beyond the local search. */
+/** 所有工具都只读取公开的法条：不写入数据，除了本地检索之外不访问网络。 */
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
 
+// 把结果包装成 MCP 要求的文本格式。
 const reply = (value: unknown): CallToolResult => ({ content: [{ type: "text", text: JSON.stringify(value, null, 2) }] });
 
-/** Errors are told to the calling model in words it can act on; details stay in this process's stderr. */
+/** 用调用方模型能理解并采取行动的说法报告错误；细节只留在本进程的 stderr 中。 */
 function failure(err: unknown): CallToolResult {
   const text =
     err instanceof IndexNotReadyError
       ? "The statute search index is not ready. Ask the operator to run the indexing step."
       : "The statute search failed. Try again later.";
-  // A failed query carries the search words in its message, so only a description without them is logged.
+  // 查询失败的错误消息中带有检索词，所以只记录不含检索词的描述。
   console.error("[mcp] tool failed:", describeError(err));
   return { isError: true, content: [{ type: "text", text }] };
 }
 
 /**
- * Exposes the statute database of the legal research agent: Chinese civil and contract law, every
- * version with the dates it was in force. Each tool returns the stored text, never a model's paraphrase.
+ * 对外提供法律研究 Agent 的法条数据库：中国民事与合同法律，包含各个版本及其有效期。每个工具都返回保存的原文，
+ * 绝不返回模型的转述。
  */
 export function createLegalServer({ retriever, today, version }: LegalServerOptions): McpServer {
   const server = new McpServer({ name: "private-lawyer-agent", version });
 
+  // 工具一：按关键词或问题检索条文。
   server.registerTool(
     "search_laws",
     {
@@ -67,7 +70,7 @@ export function createLegalServer({ retriever, today, version }: LegalServerOpti
         const { evidence, degraded } = await retriever.search({ query, asOf, limit });
         return reply({
           as_of: asOf,
-          // Keyword search only: results may miss articles that use other words.
+          // 只有关键词检索：可能遗漏使用其他说法的条文。
           ...(degraded ? { warning: "Semantic search is unavailable; only keyword matches are included." } : {}),
           articles: evidence.map(toArticleView),
         });
@@ -77,6 +80,7 @@ export function createLegalServer({ retriever, today, version }: LegalServerOpti
     },
   );
 
+  // 工具二：按编号读取一条条文。
   server.registerTool(
     "get_article",
     {
@@ -98,6 +102,7 @@ export function createLegalServer({ retriever, today, version }: LegalServerOpti
     },
   );
 
+  // 工具三：核对引文是否与原文一致。
   server.registerTool(
     "verify_quote",
     {

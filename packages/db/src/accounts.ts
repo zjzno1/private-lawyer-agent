@@ -2,7 +2,7 @@ import { and, eq, gt, lt, ne, sql } from "drizzle-orm";
 import type { Database } from "./client";
 import { conversations, sessions, users } from "./schema";
 
-/** The owner key of an account's conversations. Visitor keys are 64 hex characters, so the two never meet. */
+/** 账号所拥有对话的归属键。访客的键是 64 位十六进制字符，所以两者不会冲突。 */
 export const accountOwner = (userId: string): string => `user:${userId}`;
 
 export interface StoredUser {
@@ -17,25 +17,27 @@ export interface StoredSession {
   expiresAt: Date;
 }
 
+/** 账号和登录会话的存储接口。 */
 export interface AccountStore {
-  /** Returns undefined if the name is taken. */
+  /** 用户名已被占用时返回 undefined。 */
   createUser(username: string, passwordHash: string): Promise<StoredUser | undefined>;
   findUser(username: string): Promise<StoredUser | undefined>;
   getUser(id: string): Promise<StoredUser | undefined>;
   setPasswordHash(userId: string, passwordHash: string): Promise<void>;
-  /** Deletes the account, its sessions and its conversations. */
+  /** 删除账号，以及它的登录会话和对话。 */
   deleteUser(userId: string): Promise<void>;
 
   createSession(tokenHash: string, userId: string, expiresAt: Date): Promise<void>;
-  /** Only a session that has not expired. */
+  /** 只返回没有过期的会话。 */
   findSession(tokenHash: string): Promise<StoredSession | undefined>;
   extendSession(tokenHash: string, expiresAt: Date): Promise<void>;
   deleteSession(tokenHash: string): Promise<void>;
-  /** Logs the account out everywhere, except in the browser whose session is `keep`. */
+  /** 让账号在所有地方退出登录，`keep` 对应的浏览器除外。 */
   deleteSessions(userId: string, keep?: string): Promise<number>;
   removeExpiredSessions(): Promise<number>;
 }
 
+/** 账号存储的 PostgreSQL 实现。 */
 export function createAccountStore(db: Database): AccountStore {
   const columns = { id: users.id, username: users.username, passwordHash: users.passwordHash };
   return {
@@ -43,6 +45,7 @@ export function createAccountStore(db: Database): AccountStore {
       const [created] = await db
         .insert(users)
         .values({ username, passwordHash })
+        // 依靠数据库的唯一约束判断重名，而不是先查再插，避免两个请求同时注册同一个名字。
         .onConflictDoNothing({ target: users.username })
         .returning(columns);
       return created;
@@ -64,8 +67,9 @@ export function createAccountStore(db: Database): AccountStore {
 
     async deleteUser(userId) {
       await db.transaction(async (tx) => {
-        // Conversations are not tied to the user by a foreign key, as visitors own them too.
+        // 对话没有通过外键关联用户，因为访客也可以拥有对话，所以要单独删除。
         await tx.delete(conversations).where(eq(conversations.ownerHash, accountOwner(userId)));
+        // 登录会话有级联外键，会随用户一起删除。
         await tx.delete(users).where(eq(users.id, userId));
       });
     },

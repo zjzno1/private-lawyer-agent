@@ -14,27 +14,27 @@ import {
 } from "@pla/shared";
 import { describeError } from "./log";
 
-/** Questions, with their answers, that the model sees. Older ones are dropped to keep prompts short. */
+/** 模型能看到的历史问答轮数。更早的会被去掉，让提示词保持简短。 */
 const MAX_HISTORY_TURNS = 10;
 /**
- * Characters of earlier turns the model sees, about 8,000 tokens. Every turn may hold 8,000 characters, so
- * without this a visitor could make each of the several model calls of an answer read 80,000 characters
- * for the price of one counted question.
+ * 模型能看到的历史字符数，约 8,000 个 token。每一轮最多 8,000 个字符，如果没有这个限制，访客只用一次提问的次数，
+ * 就能让回答中的每次模型调用都读取 80,000 个字符。
  */
 const MAX_HISTORY_CHARS = 12_000;
 
 export interface ChatService {
-  /** Never throws: failures are reported as a final `error` event. */
+  /** 从不抛出异常：失败以最后一个 `error` 事件的形式报告。 */
   stream(owner: string, body: ChatBody, signal: AbortSignal): AsyncIterable<ChatEvent>;
 }
 
-/** Where finished runs go. Recording never delays or breaks an answer. */
+/** 运行结束后的记录去向。记录不会拖慢或破坏回答。 */
 export type RunLog = Pick<RunStore, "record">;
 
-/** `agent` is null when no LLM key is configured. */
+/** 没有配置模型密钥时，`agent` 为 null。 */
 export function createChatService(agent: Agent | null, store: ConversationStore, runs?: RunLog): ChatService {
   return {
     async *stream(owner, body, signal) {
+      // 第一步：保存问题（或取出要重新回答的问题）。
       let turn: OpenTurn | undefined;
       try {
         turn =
@@ -50,12 +50,12 @@ export function createChatService(agent: Agent | null, store: ConversationStore,
         yield { type: "error", error: { code: "not_found", message: "这个对话不存在或已被删除。" } };
         return;
       }
-      // Sent before calling the model so that the client gets feedback immediately.
+      // 在调用模型之前发送，让客户端立即得到反馈。
       yield { type: "start", conversationId: turn.conversationId };
 
       const stored = turn.turns.at(-1)!;
       if (stored.answer) {
-        // The connection broke after the answer was stored. Send it again instead of paying for a new one.
+        // 回答保存之后连接才断开。直接再发送一次，不必花钱重新生成。
         for (const step of stored.steps) yield { type: "step", step };
         yield { type: "answer", answer: stored.answer };
         yield { type: "done" };
@@ -68,11 +68,12 @@ export function createChatService(agent: Agent | null, store: ConversationStore,
 
       const trace = new RunTrace();
       const steps: Step[] = [];
-      // Stays "aborted" if the client leaves before the answer: this generator is then closed from outside.
+      // 如果客户端在回答之前离开，就保持 "aborted"：此时这个生成器会从外部被关闭。
       let outcome: RunOutcome = "aborted";
       let failure: string | null = null;
+      // 第二步：运行 Agent，把进度实时转发给客户端。
       try {
-        // One thread per question: answering it again goes on from where the failed attempt stopped.
+        // 每个问题一个 thread：重新回答时，从上次失败的地方继续。
         const threadId = `${turn.conversationId}:${turn.position}`;
         for await (const event of agent.run(toHistory(turn.turns), { signal, trace, threadId })) {
           if (event.type === "step") {
@@ -83,9 +84,9 @@ export function createChatService(agent: Agent | null, store: ConversationStore,
           const { answer, usage } = event;
           outcome = answer.kind;
           const latencyMs = trace.elapsedMs();
-          // Metadata only: questions and answers may contain personal information.
+          // 只记录元数据：问题和回答可能包含个人信息。
           console.log("[chat] done", JSON.stringify({ kind: answer.kind, steps: names(steps), ...usage, latencyMs }));
-          // Stored first, so that an answer the user has seen is also there after a reload.
+          // 先保存再发送，这样用户看到的回答在刷新之后仍然存在。
           const saved = await store.saveAnswer(turn, answer, steps).catch((err: unknown) => {
             logError(err, steps);
             return false;
@@ -101,14 +102,14 @@ export function createChatService(agent: Agent | null, store: ConversationStore,
           };
         }
       } catch (err) {
-        // The client is gone, so nobody would read an error event.
+        // 客户端已经离开，没有人会读到错误事件。
         if (signal.aborted) return;
         outcome = "error";
         failure = failureCode(err);
         logError(err, steps);
         yield { type: "error", error: toApiError(err) };
       } finally {
-        // Not awaited: the client should not wait for bookkeeping, and a failure here must not reach it.
+        // 不等待它完成：客户端不应该等待记录工作，这里的失败也不能影响客户端。
         void runs
           ?.record({
             conversationId: turn.conversationId,
@@ -125,7 +126,7 @@ export function createChatService(agent: Agent | null, store: ConversationStore,
   };
 }
 
-/** Matches the codes of the error event where there is one, e.g. "insufficient_balance" stays specific. */
+/** 尽量与错误事件的代码一致，但保留更具体的信息，例如 "insufficient_balance"。 */
 function failureCode(err: unknown): string {
   if (err instanceof AgentTimeoutError) return "agent_timeout";
   if (err instanceof IndexNotReadyError) return "index_not_ready";
@@ -133,12 +134,13 @@ function failureCode(err: unknown): string {
 }
 
 /**
- * The conversation as the model sees it, newest last. Questions that were never answered stay, as they may
- * hold facts. The current question is always included; earlier turns only while they fit the budget.
+ * 模型看到的对话，最新的在最后。没有得到回答的问题也会保留，因为其中可能有事实。当前问题一定包含在内；
+ * 更早的只在长度允许时包含。
  */
 export function toHistory(turns: OpenTurn["turns"]): ChatTurn[] {
   const kept: ChatTurn[][] = [];
   let budget = MAX_HISTORY_CHARS;
+  // 从最新的一轮往前累加，超出字符预算就停止。
   for (const [i, { question, answer }] of turns.slice(-MAX_HISTORY_TURNS).reverse().entries()) {
     const turn: ChatTurn[] = [
       { role: "user", content: question },
@@ -152,9 +154,10 @@ export function toHistory(turns: OpenTurn["turns"]): ChatTurn[] {
   return kept.flat();
 }
 
-/** Step names only: the search queries of a step are derived from the user's question. */
+/** 只取步骤名称：步骤中的检索语句来自用户的问题，不能写进日志。 */
 const names = (steps: Step[]) => steps.map((s) => s.name);
 
+/** 记录错误，不含对话内容。 */
 function logError(err: unknown, done: Step[]): void {
   const steps = names(done);
   if (err instanceof LLMError) {
@@ -174,7 +177,7 @@ const LLM_UNAVAILABLE: ApiError = { code: "llm_unavailable", message: "模型服
 const LLM_INVALID_OUTPUT: ApiError = { code: "llm_unavailable", message: "模型没有返回有效的结果，请重试。" };
 const TIMEOUT: ApiError = { code: "llm_timeout", message: "分析超时，请重试，或者把问题拆小一些。" };
 
-/** Vendor details (balance, key problems, raw messages) stay in the server log. */
+/** 厂商的细节（余额、密钥问题、原始消息）只留在服务端日志中。 */
 const PUBLIC_ERRORS: Partial<Record<LLMErrorCode, ApiError>> = {
   rate_limit: { code: "llm_busy", message: "当前请求较多，请稍后重试。" },
   timeout: TIMEOUT,
@@ -187,6 +190,7 @@ const PUBLIC_ERRORS: Partial<Record<LLMErrorCode, ApiError>> = {
   output_truncated: LLM_INVALID_OUTPUT,
 };
 
+/** 把内部错误转换为给用户看的提示；未知错误统一显示为“服务内部错误”。 */
 function toApiError(err: unknown): ApiError {
   if (err instanceof AgentTimeoutError) return TIMEOUT;
   if (err instanceof IndexNotReadyError) {

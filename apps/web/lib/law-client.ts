@@ -1,7 +1,7 @@
 import { ApiErrorSchema, LawSearchResultSchema, type LawSearchQuery, type LawSearchResult } from "@pla/shared";
 import { API_BASE_URL } from "./config";
 
-/** Statute search is public, so unlike the chat no visitor token is sent. */
+/** 法条检索是公开的，所以与聊天不同，不发送访客令牌。 */
 export async function searchLaws({ q, asOf }: LawSearchQuery, signal?: AbortSignal): Promise<LawSearchResult> {
   const params = new URLSearchParams({ q, ...(asOf ? { asOf } : {}) });
   const res = await fetch(`${API_BASE_URL}/api/v1/laws/search?${params}`, { signal });

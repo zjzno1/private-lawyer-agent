@@ -4,7 +4,7 @@ import { createEmbedderFromEnv, createRetriever } from "@pla/core/retrieval";
 import { createArticleStore, createDatabase, createPool } from "@pla/db";
 import { parseArgs } from "node:util";
 
-/** Tries a query by hand: pnpm data:search "违约金太高" --as-of 2019-06-01 */
+/** 手动试一条检索语句：pnpm data:search "违约金太高" --as-of 2019-06-01 */
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: { "as-of": { type: "string" }, limit: { type: "string", default: "5" } },

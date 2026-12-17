@@ -3,7 +3,7 @@ import { createEmbedderFromEnv } from "@pla/core/retrieval";
 import { applyMigrations, createDatabase, createPool } from "@pla/db";
 import { indexArticles } from "../index-articles";
 
-/** Database articles -> search index. Safe to run repeatedly; only new or changed articles are indexed. */
+/** 数据库中的条文 -> 检索索引。可以重复执行，只处理新增或改变的条文。 */
 const env = loadEnv();
 const pool = createPool({ connectionString: env.DATABASE_URL, max: 1 });
 try {

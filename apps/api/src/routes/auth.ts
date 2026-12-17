@@ -12,26 +12,31 @@ import {
   type SessionCookie,
 } from "./owner";
 
+// 这里的错误信息直接展示给用户，所以不带字段名。
 const FOR_USERS = { withPath: false };
 
+/** 账号相关接口：注册、登录、查询登录状态、退出、修改密码、注销账号。 */
 export function authRoutes(auth: AuthService, cookie: SessionCookie, clientIpHeader?: string): Hono<OwnerEnv> {
   const app = new Hono<OwnerEnv>();
   app.use("*", bodyLimit({ maxSize: 4 * 1024, onError: (c) => c.json(errorBody("invalid_request", "Request body is too large"), 413) }));
+  // 响应与具体用户有关，禁止缓存。
   app.use("*", async (c, next) => {
     await next();
     c.header("Cache-Control", "no-store");
   });
 
   const address = (c: Context) => clientAddress(c, clientIpHeader);
+  // 把服务层的失败结果转换为 HTTP 响应。
   const failed = (c: Context, result: Extract<AuthResult<unknown>, { ok: false }>) => {
     if (result.retryAfterSeconds) c.header("Retry-After", String(result.retryAfterSeconds));
     return c.json({ error: result.error }, result.status);
   };
+  // 登录成功：写入 cookie 并返回账号信息。令牌只放在 cookie 中，不放在响应体里。
   const loggedIn = (c: Context<OwnerEnv>, { token, expiresAt, account, claimedConversations }: LoggedIn, status: 200 | 201) => {
     writeSessionCookie(c, cookie, token, expiresAt);
     return c.json({ account, claimedConversations }, status);
   };
-  /** Logging in as somebody else ends the current session first. Without one, the visitor's conversations move. */
+  /** 以另一个账号登录时，先结束当前会话。如果当前没有登录，就把访客的对话转移过去。 */
   async function handOver(c: Context<OwnerEnv>): Promise<string | undefined> {
     const current = c.get("session");
     if (!current) return c.get("owner");

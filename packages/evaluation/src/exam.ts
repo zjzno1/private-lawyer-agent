@@ -8,25 +8,22 @@ import { z } from "zod";
 const Letter = z.enum(["A", "B", "C", "D"]);
 const ARTICLE_ID = /^[a-z0-9-]+:\d+$/;
 
-/** A multiple-choice question. One or several options may be correct. */
+/** 一道选择题，正确选项可能有一个或多个。 */
 export const ExamCaseSchema = z.object({
   id: z.string().min(1),
-  /** Tune on "dev" only; "test" is for reporting. */
+  /** 只能在 "dev" 上调优；"test" 用于报告结果。 */
   split: z.enum(["dev", "test"]),
   topic: z.string().min(1),
-  /** The day whose law decides the question. */
+  /** 按哪一天的法律作答。 */
   asOf: z.iso.date(),
   question: z.string().min(1),
   options: z.object({ A: z.string().min(1), B: z.string().min(1), C: z.string().min(1), D: z.string().min(1) }),
   answer: z.array(Letter).min(1),
-  /**
-   * The question type printed on the exam paper. Real candidates are told it, so both contestants are too.
-   * Leave it out when it is not known, for example for questions recalled by candidates.
-   */
+  /** 试卷上印的题型。真实考生知道题型，所以两个参赛者也会知道。不确定时省略，例如考生回忆的题目。 */
   kind: z.enum(["single", "multiple", "indefinite"]).optional(),
   /**
-   * Articles the correct answer rests on. "a|b" accepts either: the agent picks the law in force when the
-   * events happened, so a question set in 2005 may be answered from the Contract Law instead of the Civil Code.
+   * 正确答案所依据的条文。"a|b" 表示两者都可以：Agent 会选择事件发生时有效的法律，所以 2005
+   * 年的题目可能依据合同法，而不是民法典来回答。
    */
   expected: z
     .array(z.string().refine((entry) => entry.split("|").every((id) => ARTICLE_ID.test(id)), "Expected \"law-version:number\", alternatives separated by |"))
@@ -34,6 +31,7 @@ export const ExamCaseSchema = z.object({
 });
 export type ExamCase = z.infer<typeof ExamCaseSchema>;
 
+/** 读取并校验题目，id 不能重复。 */
 export async function readExamCases(file: string): Promise<ExamCase[]> {
   const lines = (await readFile(file, "utf8")).split("\n").filter((l) => l.trim());
   const cases = lines.map((line) => ExamCaseSchema.parse(JSON.parse(line)));
@@ -41,13 +39,13 @@ export async function readExamCases(file: string): Promise<ExamCase[]> {
   return cases;
 }
 
-/** Both contestants get exactly this text. It never contains the answer. */
+/** 两个参赛者得到完全相同的文字，其中绝不包含答案。 */
 export function formatQuestion({ question, options, kind }: ExamCase): string {
   const lines = Object.entries(options).map(([letter, text]) => `${letter}: ${text}`);
   return `${question}\n${lines.join("\n")}\n\n请逐项判断各选项，并在结论的最后写明答案，格式为“应选：”加选项字母。${KIND_NOTE[kind ?? "unknown"]}`;
 }
 
-/** Worded as on the exam paper. */
+/** 措辞与试卷一致。 */
 const KIND_NOTE = {
   single: "本题为单项选择题，只有一个正确答案。",
   multiple: "本题为多项选择题，至少有两个正确答案。",
@@ -55,28 +53,29 @@ const KIND_NOTE = {
   unknown: "可能只有一项符合题目要求，也可能有多项。",
 } as const;
 
-/** Reads the letters after the last "应选："; undefined if the text does not commit to an answer. */
+/** 读取最后一个“应选：”后面的字母；没有明确给出答案时返回 undefined。 */
 export function parseChoice(text: string): string | undefined {
   const last = [...text.matchAll(/应选[：:\s]*([A-D](?:[、,，和\s]*[A-D])*)/g)].at(-1)?.[1];
   return last ? normalize(last.match(/[A-D]/g)!) : undefined;
 }
 
+// 去重并排序，这样 "BA" 和 "AB" 视为相同的答案。
 const normalize = (letters: readonly string[]) => [...new Set(letters)].sort().join("");
 
 /**
- * - "no_answer": no letter was given, for example because the agent asked back or withheld its analysis
- * - "missing_evidence": an article the answer rests on was not retrieved, so the search is at fault
- * - "wrong_analysis": everything needed was there and the conclusion is still wrong
+ * - "no_answer"：没有给出选项，例如 Agent 追问了，或者没有展示分析
+ * - "missing_evidence"：答案所依据的条文没有检索到，是检索的问题
+ * - "wrong_analysis"：需要的条文都有，结论仍然错误
  */
 export type Outcome = "correct" | "no_answer" | "missing_evidence" | "wrong_analysis" | "error";
 
 export interface QuoteCheck {
   total: number;
-  /** Copied word for word from the article they name. */
+  /** 与所标明的条文逐字一致。 */
   exact: number;
-  /** The named article is stored but does not contain these words. */
+  /** 所标明的条文存在，但不包含这些文字。 */
   altered: number;
-  /** Names a law or article that is not stored, so it cannot be judged. */
+  /** 标明的法律或条文没有收录，无法判断。 */
   unknown: number;
 }
 
@@ -85,23 +84,25 @@ export interface ExamResult {
   outcome: Outcome;
   choice?: string;
   quotes: QuoteCheck;
-  /** Expected articles among the retrieved ones; only known for the agent. */
+  /** 应该检索到却没有检索到的条文；只有 Agent 才有这项数据。 */
   missing?: string[];
   seconds: number;
   costUsd: number | null;
-  /** The complete answer, for reading it afterwards. */
+  /** 完整的回答，供事后阅读。 */
   text: string;
-  /** Time, tokens and cost per agent step; only known for the agent. */
+  /** Agent 每一步的时间、token 和费用；只有 Agent 才有这项数据。 */
   spans?: NodeSpan[];
 }
 
+// 参赛者：输入一道题，返回作答情况。Agent 和闭卷模型都实现这个接口，因此可以直接比较。
 export type Contestant = (testCase: ExamCase) => Promise<Omit<ExamResult, "id" | "seconds" | "outcome">>;
 
-/** Expected entries none of whose alternatives was retrieved. */
+/** 没有检索到的条文；有多个可选条文时，全部没检索到才算。 */
 export function missingArticles(expected: readonly string[], retrieved: readonly string[]): string[] {
   return expected.filter((entry) => !entry.split("|").some((id) => retrieved.includes(id)));
 }
 
+/** 判断一道题的结果，并区分错误的原因是检索还是分析。 */
 export function judge(testCase: ExamCase, choice: string | undefined, missing: readonly string[] = []): Outcome {
   if (!choice) return "no_answer";
   if (choice === normalize(testCase.answer)) return "correct";
@@ -111,19 +112,19 @@ export function judge(testCase: ExamCase, choice: string | undefined, missing: r
 const NO_QUOTES: QuoteCheck = { total: 0, exact: 0, altered: 0, unknown: 0 };
 
 export interface Quote {
-  /** For example "民法典第五百八十五条". */
+  /** 例如“民法典第五百八十五条”。 */
   label: string;
   quote: string;
 }
 
-/** Looks up every named article again, so that the result does not rely on the contestant's own sources. */
+/** 重新查找每一条标明的条文，这样结果不依赖参赛者自己提供的来源。 */
 export async function checkQuotes(quotes: readonly Quote[], retriever: Retriever, asOf: string): Promise<QuoteCheck> {
   const check = { ...NO_QUOTES, total: quotes.length };
   for (const { label, quote } of quotes) check[(await verifyQuote(retriever, { citation: label, quote, asOf })).verdict]++;
   return check;
 }
 
-/** `createFor` receives the day to answer as of, because an agent is bound to its "today". */
+/** `createFor` 接收作答所依据的日期，因为每个 Agent 的“今天”在创建时就确定了。 */
 export function agentContestant(createFor: (asOf: string) => Agent, retriever: Retriever): Contestant {
   return async (testCase) => {
     const trace = new RunTrace();
@@ -131,13 +132,14 @@ export function agentContestant(createFor: (asOf: string) => Agent, retriever: R
     try {
       return await answerFrom(createFor(testCase.asOf).run(turns, { trace }), testCase, trace, retriever);
     } catch (error) {
-      // A failed run keeps the steps it got through, so that a timeout can still be explained.
+      // 失败的运行会保留已完成的步骤，这样超时也能分析原因。
       if (error instanceof Error) Object.assign(error, { spans: trace.spans });
       throw error;
     }
   };
 }
 
+/** 从事件流中取出最终回答，并转换为评测结果。 */
 async function answerFrom(
   events: AsyncIterable<AgentEvent>,
   testCase: ExamCase,
@@ -167,6 +169,7 @@ async function answerFrom(
   throw new Error("The agent finished without an answer");
 }
 
+// 闭卷作答的输出结构，尽量与 Agent 的草稿结构一致。
 const ClosedBookSchema = z.object({
   points: z
     .array(
@@ -179,7 +182,7 @@ const ClosedBookSchema = z.object({
   conclusion: z.string().min(1),
 });
 
-/** The same model with the same amount of thinking, but from memory instead of retrieved statutes. */
+/** 同一个模型、同样的思考量，但凭记忆作答，不提供检索到的法条。 */
 export function closedBookContestant(llm: LLMProvider, retriever: Retriever): Contestant {
   return async (testCase) => {
     const system = `你是中国民事法律专家。今天是 ${testCase.asOf}，按当时有效的法律回答问题。
@@ -207,14 +210,11 @@ export function closedBookContestant(llm: LLMProvider, retriever: Retriever): Co
   };
 }
 
-/** Every further request would fail too, and the score would measure the account instead of the contestant. */
+/** 后面的每个请求也都会失败，分数反映的就会是账户问题，而不是参赛者的水平。 */
 export const isAccountProblem = (error: unknown): boolean =>
   error instanceof LLMError && (error.code === "insufficient_balance" || error.code === "auth");
 
-/**
- * Answers every question once, a few at a time. A failed question is recorded and does not stop the rest,
- * unless the account itself is refused: then the whole run throws.
- */
+/** 每道题作答一次，同时进行几道。某道题失败会记录下来，不影响其他题；但如果是账户本身被拒绝，就会中止整个评测。 */
 export async function runExam(
   contestant: Contestant,
   cases: readonly ExamCase[],
@@ -222,6 +222,7 @@ export async function runExam(
 ): Promise<ExamResult[]> {
   const results = new Array<ExamResult>(cases.length);
   let next = 0;
+  // 几个 worker 共用 next 计数器，谁空闲就领取下一题。JS 是单线程的，所以 next++ 不会冲突。
   const worker = async () => {
     for (let i = next++; i < cases.length; i = next++) {
       const testCase = cases[i]!;
@@ -232,6 +233,7 @@ export async function runExam(
         results[i] = { id: testCase.id, seconds: seconds(), outcome: judge(testCase, given.choice, given.missing), ...given };
       } catch (error) {
         if (isAccountProblem(error)) {
+          // 让其他 worker 也不再领取新题。
           next = cases.length;
           throw error;
         }

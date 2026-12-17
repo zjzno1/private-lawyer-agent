@@ -2,7 +2,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { buildArticles } from "../build";
 import { articlesPath, dataPath, readCorrections, readManifest } from "../data-dir";
 
-/** data/raw/*.html -> data/laws/*.jsonl. Only needed when a source or the parser changes. */
+/** data/raw/*.html -> data/laws/*.jsonl。只有来源或解析程序改变时才需要执行。 */
 for (const entry of await readManifest()) {
   const { id } = entry.version;
   const corrections = await readCorrections(id);

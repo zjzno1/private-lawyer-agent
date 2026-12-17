@@ -1,3 +1,4 @@
+// 命令行入口：pnpm db:migrate。
 import { applyMigrations } from "./migrations";
 import { createPool } from "./pool";
 

@@ -3,11 +3,12 @@ import { AnswerSchema } from "./answer";
 import { StepSchema } from "./chat";
 
 /**
- * Secret that stands for one browser when nobody is logged in. Whoever knows it can read the conversations,
- * so it travels in the `Authorization: Bearer` header, never in a URL. A logged-in session takes precedence.
+ * 未登录时代表一个浏览器的密钥。知道它的人就能读取对话，所以通过 `Authorization: Bearer` 请求头传送，绝不放在
+ * URL 中。已登录的会话优先。
  */
 export const VisitorTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{32,128}$/);
 
+/** 对话列表中的一项。 */
 export const ConversationSummarySchema = z.object({
   id: z.uuid(),
   title: z.string(),
@@ -15,15 +16,15 @@ export const ConversationSummarySchema = z.object({
 });
 export type ConversationSummary = z.infer<typeof ConversationSummarySchema>;
 
-/** Response of `GET /api/v1/conversations`, most recent first. */
+/** `GET /api/v1/conversations` 的响应，最近的在前。 */
 export const ConversationListSchema = z.object({
   conversations: z.array(ConversationSummarySchema),
-  /** Days without a new question after which a conversation is deleted. */
+  /** 多少天没有新问题，对话就会被删除。 */
   retentionDays: z.number().int(),
 });
 export type ConversationList = z.infer<typeof ConversationListSchema>;
 
-/** A question and its answer. The answer is null while it is being written, or if that failed or was stopped. */
+/** 一个问题和它的回答。正在生成、生成失败或被停止时，回答为 null。 */
 export const ConversationTurnSchema = z.object({
   question: z.string(),
   answer: AnswerSchema.nullable(),
@@ -31,7 +32,7 @@ export const ConversationTurnSchema = z.object({
 });
 export type ConversationTurn = z.infer<typeof ConversationTurnSchema>;
 
-/** Response of `GET /api/v1/conversations/:id`. */
+/** `GET /api/v1/conversations/:id` 的响应。 */
 export const ConversationSchema = z.object({
   id: z.uuid(),
   title: z.string(),

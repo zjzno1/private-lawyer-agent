@@ -2,32 +2,36 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Database } from "./client";
 import { articleIndex, articles, laws, lawVersions } from "./schema";
 
+/** 各检索方法共用的参数。 */
 interface SearchParams {
   indexVersion: string;
   asOf: string;
   limit: number;
 }
 
+/** 一条条文的索引数据。 */
 export interface ArticleIndexInput {
   versionId: string;
   number: number;
   contentHash: string;
-  /** Terms in text order; repeated terms are counted. */
+  /** 按原文顺序排列的检索词；重复的词会计数。 */
   terms: string[];
   embedding: number[];
 }
 
-/** BM25 parameters: how fast repeated terms saturate, and how strongly long articles are penalised. */
+/** BM25 参数：K1 控制重复词的得分多快趋于饱和，B 控制对长条文的惩罚力度。 */
 const K1 = 1.2;
 const B = 0.75;
 
+/** SQL 条件：该版本在 asOf 当天有效（左闭右开）。 */
 const inForceOn = (asOf: string) =>
   sql`v.effective_from <= ${asOf}::date AND (v.effective_to IS NULL OR v.effective_to > ${asOf}::date)`;
 
+/** SQL 条件：索引是用当前版本建立的，并且条文内容没有改变。 */
 const isCurrent = (indexVersion: string) =>
   and(eq(articleIndex.indexVersion, indexVersion), eq(articleIndex.contentHash, articles.contentHash));
 
-/** Read access for retrieval. Every search filters by date inside the query, not on its results. */
+/** 供检索使用的只读接口。每次检索都在查询内部按日期过滤，而不是对结果过滤。 */
 export function createArticleStore(db: Database) {
   return {
     async listLawNames() {
@@ -39,8 +43,10 @@ export function createArticleStore(db: Database) {
     },
 
     /**
-     * BM25 over the stored terms. PostgreSQL's own ts_rank ignores how common a term is, so words like
-     * "合同", which appear in most articles, would count as much as the rare words that matter.
+     * 对保存的检索词计算 BM25。PostgreSQL 自带的 ts_rank 不考虑一个词有多常见，所以“合同”
+     * 这种大多数条文都有的词，会和真正关键的罕见词得到同样的权重。
+     * 查询分四步：candidates 选出当天有效的条文；totals 计算条文总数和平均长度；hits 找出命中的词及其词频（tf）；
+     * idf 计算每个词的稀有程度。最后按 BM25 公式求和排序。
      */
     async searchByTerms({ terms, asOf, indexVersion, limit }: SearchParams & { terms: string[] }): Promise<string[]> {
       if (terms.length === 0) return [];
@@ -70,6 +76,7 @@ export function createArticleStore(db: Database) {
       return rows.map((r) => r.id);
     },
 
+    /** 向量检索。<=> 是 pgvector 的余弦距离，越小越相似。 */
     async searchByVector({ embedding, asOf, indexVersion, limit }: SearchParams & { embedding: number[] }): Promise<string[]> {
       const { rows } = await db.execute<{ id: string }>(sql`
         SELECT i.version_id || ':' || i.number AS id
@@ -80,6 +87,7 @@ export function createArticleStore(db: Database) {
       return rows.map((r) => r.id);
     },
 
+    /** 按编号查找条文：优先返回当天有效的版本，没有则返回最新的版本。 */
     async findArticleId(lawId: string, number: number, asOf: string): Promise<string | undefined> {
       const { rows } = await db.execute<{ id: string }>(sql`
         SELECT a.id FROM articles a JOIN law_versions v ON v.id = a.version_id
@@ -89,6 +97,7 @@ export function createArticleStore(db: Database) {
       return rows[0]?.id;
     },
 
+    /** 按 id 批量读取条文全文和所属法律。返回顺序不固定，由调用方重新排列。 */
     async getArticlesByIds(ids: string[]) {
       if (ids.length === 0) return [];
       return db
@@ -115,7 +124,7 @@ export function createArticleStore(db: Database) {
   };
 }
 
-/** Articles whose search data is missing, stale, or built with another index version. */
+/** 检索数据缺失、过期，或用其他索引版本建立的条文。 */
 export async function listUnindexed(db: Database, indexVersion: string) {
   return db
     .select({
@@ -129,6 +138,7 @@ export async function listUnindexed(db: Database, indexVersion: string) {
     .from(articles)
     .innerJoin(lawVersions, eq(lawVersions.id, articles.versionId))
     .innerJoin(laws, eq(laws.id, lawVersions.lawId))
+    // 左连接最新的索引，连接不上（为 null）的就是需要重新建立索引的。
     .leftJoin(
       articleIndex,
       and(
@@ -141,7 +151,7 @@ export async function listUnindexed(db: Database, indexVersion: string) {
     .orderBy(articles.versionId, articles.number);
 }
 
-/** Writes search data for a batch of articles, replacing what was there. */
+/** 写入一批条文的检索数据，覆盖原有数据。 */
 export async function saveArticleIndex(db: Database, indexVersion: string, rows: ArticleIndexInput[]): Promise<void> {
   if (rows.length === 0) return;
   await db
@@ -167,11 +177,13 @@ export async function saveArticleIndex(db: Database, indexVersion: string, rows:
 }
 
 /**
- * Builds the tsvector literal from finished terms. `to_tsvector` would run PostgreSQL's parser over
- * them again, and its result for Chinese depends on the database locale.
+ * 用分好的词直接拼出 tsvector 字面量。如果用 `to_tsvector`，PostgreSQL 会再解析一遍，
+ * 而且中文的结果取决于数据库的区域设置。
  */
 function toTsvector(terms: string[]): string {
   const positions = new Map<string, number[]>();
+  // 记录每个词出现的位置，位置的数量就是词频。
   terms.forEach((term, i) => positions.set(term, [...(positions.get(term) ?? []), i + 1]));
+  // 单引号和反斜杠要写两遍，这是 tsvector 字面量的转义规则。
   return [...positions].map(([term, at]) => `'${term.replace(/['\\]/g, "$&$&")}':${at.join(",")}`).join(" ");
 }

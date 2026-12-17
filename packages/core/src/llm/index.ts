@@ -9,6 +9,7 @@ export { structuredOutput, type StructuredOptions, type StructuredResult } from 
 export type * from "./types";
 export { addUsage } from "./usage";
 
+/** 根据环境变量创建模型客户端。其他模块只依赖 LLMProvider 接口。 */
 export function createLLMProvider(env: Env): LLMProvider {
   return new OpenAICompatibleProvider({
     vendor: env.LLM_VENDOR,

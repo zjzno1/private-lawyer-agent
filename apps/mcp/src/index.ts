@@ -1,3 +1,4 @@
+// MCP 服务的入口，通过标准输入输出与 MCP 客户端（例如 Claude Desktop）通信。
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { loadEnv } from "@pla/core/config";
 import { todayInChina } from "@pla/core/law";
@@ -6,7 +7,7 @@ import { createArticleStore, createDatabase, createPool } from "@pla/db";
 import pkg from "../package.json" with { type: "json" };
 import { createLegalServer } from "./server";
 
-// stdout carries the protocol messages. Anything printed there breaks the client, so all logs go to stderr.
+// stdout 用来传送协议消息，往里打印任何内容都会破坏通信，所以日志全部输出到 stderr。
 console.log = console.error;
 
 const env = loadEnv();
@@ -21,7 +22,7 @@ const server = createLegalServer({ retriever, today: todayInChina, version: pkg.
 await server.connect(new StdioServerTransport());
 console.error("[mcp] ready on stdio");
 
-// The client ends the session by closing stdin.
+// 客户端通过关闭 stdin 来结束会话。
 const stop = async () => {
   await server.close();
   await pool.end();

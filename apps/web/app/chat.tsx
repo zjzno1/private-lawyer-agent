@@ -15,23 +15,25 @@ const EXAMPLES = [
   "网购时误标成 1 元的商品，商家能取消订单吗？",
 ];
 
-/** Distance from the bottom, in px, within which the view keeps following new steps. */
+/** 距离底部多少像素以内，页面会继续跟随新的进度滚动。 */
 const FOLLOW_THRESHOLD = 80;
 
-/** The character count only shows near the limit, where it matters. */
+/** 只在接近上限时才显示字数，平时不需要。 */
 const COUNT_FROM = CHAT_LIMITS.maxUserChars * 0.9;
 
+/** 聊天页面。数据和网络逻辑都在 useChat 中，这里只负责界面、滚动和键盘操作。 */
 export function Chat() {
   const { messages, conversationId, busy, loading, loadError, send, retry, stop, reset, open } = useChat();
   const [draft, setDraft] = useState("");
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
+  // 是否跟随新内容滚动。用 ref 而不是 state，因为改变它不需要重新渲染。
   const followRef = useRef(true);
   const endRef = useRef<HTMLDivElement>(null);
   const [atEnd, setAtEnd] = useState(true);
 
-  // An observer, because the end also moves out of view when the content grows, without any scrolling.
+  // 使用 IntersectionObserver，因为内容变长时，即使没有滚动，底部也会移出视野。
   useEffect(() => {
     const observer = new IntersectionObserver(([entry]) => setAtEnd(entry!.isIntersecting), {
       root: scrollRef.current,
@@ -41,9 +43,8 @@ export function Chat() {
     return () => observer.disconnect();
   }, []);
 
-  // Follow the progress, unless the user scrolled up to read something. The answer then arrives as a
-  // whole, so it is shown from its beginning. A layout effect, because a late scroll would move the
-  // citations away from under the pointer.
+  // 跟随进度滚动，除非用户向上滚动去阅读内容。回答是一次性整体送达的，所以从开头开始显示。使用 layout effect，
+  // 是因为滚动太晚会让引文从鼠标指针下移开。
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el || !followRef.current || messages.length === 0) return;
@@ -51,6 +52,7 @@ export function Chat() {
     else el.scrollTop = el.scrollHeight;
   }, [messages]);
 
+  /** 发送问题，并恢复自动跟随。 */
   function submit(text: string) {
     if (busy || loading || !text.trim()) return;
     followRef.current = true;
@@ -59,9 +61,10 @@ export function Chat() {
     inputRef.current?.focus();
   }
 
+  /** Enter 发送，Shift + Enter 换行。 */
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key !== "Enter" || e.shiftKey) return;
-    // Enter also confirms a Chinese IME candidate. Safari reports that only through keyCode 229.
+    // Enter 也用来确认中文输入法的候选词。Safari 只能通过 keyCode 229 判断。
     if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     e.preventDefault();
     submit(draft);
@@ -69,10 +72,11 @@ export function Chat() {
 
   const last = messages.at(-1);
   const empty = messages.length === 0 && !loading && !loadError;
-  // Gone with its conversation, so there is nothing to reset.
+  // 对话切换后，对应的消息不存在了，面板自然关闭，所以不需要重置。
   const [sourcesOf, setSourcesOf] = useState<string>();
   const sources = messages.find((m) => m.id === sourcesOf)?.answer;
 
+  /** 开始新对话，并把焦点放回输入框。 */
   function startOver() {
     reset();
     inputRef.current?.focus();
@@ -131,7 +135,7 @@ export function Chat() {
             <div ref={endRef} />
           </main>
 
-          {/* Announces state changes only; reading out every step would be too much. */}
+          {/* 只播报状态变化；把每一步都读出来会太吵。 */}
           <p role="status" className={styles.srOnly}>
             {busy ? "正在检索和分析" : last?.status === "done" ? "回答已完成" : ""}
           </p>
@@ -180,7 +184,8 @@ export function Chat() {
                     <span className={styles.keys}>Enter 发送，Shift + Enter 换行</span>
                   )}
                 </span>
-                {/* Keys force two DOM nodes. A reused one could turn into a submit button while "stop" is clicked. */}
+                {/* 使用不同的 key 强制生成两个 DOM 节点。如果复用同一个节点，点击“停止”
+                    的瞬间它可能变成提交按钮。 */}
                 {busy ? (
                   <button key="stop" type="button" className={styles.send} aria-label="停止" title="停止" onClick={stop}>
                     <span className={styles.stopMark} />

@@ -12,13 +12,14 @@ export interface HistoryProps {
   failed: boolean;
   query: string;
   currentId: string | undefined;
-  /** Opens a conversation without leaving the page. Without it, the links lead to the chat. */
+  /** 在当前页面中打开对话。不提供时，链接会跳转到聊天页面。 */
   onOpen: ((id: string) => void) | undefined;
   onReload: () => void;
-  /** Rejects if it failed. */
+  /** 删除失败时返回的 Promise 会被拒绝。 */
   onDelete: (id: string) => Promise<void>;
 }
 
+/** 侧边栏中的历史对话：按时间分组、按标题筛选，删除前需要确认。 */
 export function History({ data, failed, query, currentId, onOpen, onReload, onDelete }: HistoryProps) {
   const [confirming, setConfirming] = useState<string>();
   const [status, setStatus] = useState("");
@@ -32,7 +33,7 @@ export function History({ data, failed, query, currentId, onOpen, onReload, onDe
       setStatus("删除失败，请重试。");
     }
     setConfirming(undefined);
-    // The button that had the focus is gone.
+    // 原来获得焦点的按钮已经消失，所以把焦点移到提示文字上。
     statusRef.current?.focus();
   }
 
@@ -77,7 +78,7 @@ export function History({ data, failed, query, currentId, onOpen, onReload, onDe
                     title={title}
                     aria-current={id === currentId ? "page" : undefined}
                     onClick={(e) => {
-                      // A modified click opens a new tab, as with any link.
+                      // 按住修饰键点击时，与普通链接一样在新标签页中打开。
                       if (!onOpen || e.metaKey || e.ctrlKey || e.shiftKey) return;
                       e.preventDefault();
                       onOpen(id);

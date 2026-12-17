@@ -3,6 +3,7 @@ import { asc, gte, lt } from "drizzle-orm";
 import type { Database } from "./client";
 import { agentRuns } from "./schema";
 
+/** 一次 Agent 运行的记录，用于分析费用、耗时和错误。不含问题和回答。 */
 export interface RunRecord {
   conversationId: string | null;
   agentVersion: string;
@@ -26,9 +27,9 @@ export interface StoredRun extends RunRecord {
 
 export interface RunStore {
   record(run: RunRecord): Promise<void>;
-  /** Runs started at or after `since`, oldest first. */
+  /** 在 `since` 当时及之后开始的运行，最早的在前。 */
   list(since: Date): Promise<StoredRun[]>;
-  /** Deletes runs started before `before`. Returns the number deleted. */
+  /** 删除在 `before` 之前开始的运行。返回删除的数量。 */
   removeOld(before: Date): Promise<number>;
 }
 
@@ -38,7 +39,7 @@ export function createRunStore(db: Database): RunStore {
       try {
         await db.insert(agentRuns).values(run);
       } catch (err) {
-        // The conversation was deleted while the run was going on. The run still counts.
+        // 运行期间对话被删除了。这次运行仍要统计，只是不再关联对话。
         if (run.conversationId === null || !isForeignKeyViolation(err)) throw err;
         await db.insert(agentRuns).values({ ...run, conversationId: null });
       }
@@ -55,7 +56,7 @@ export function createRunStore(db: Database): RunStore {
   };
 }
 
-/** Drizzle wraps the driver error; PostgreSQL reports a missing referenced row as 23503. */
+/** Drizzle 会包装驱动的错误，所以沿着 cause 逐层查找；PostgreSQL 用 23503 表示引用的行不存在。 */
 function isForeignKeyViolation(err: unknown): boolean {
   for (let e: unknown = err; e instanceof Error; e = e.cause) {
     if ((e as { code?: unknown }).code === "23503") return true;

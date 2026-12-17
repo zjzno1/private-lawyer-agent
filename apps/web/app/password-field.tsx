@@ -13,7 +13,7 @@ interface Props {
   hint?: string;
 }
 
-/** Pasting and password managers stay allowed (WCAG 2.2 accessible authentication). */
+/** 允许粘贴和使用密码管理器（WCAG 2.2 的无障碍身份验证要求）。 */
 export function PasswordField({ id, label, autoComplete, value, onChange, hint }: Props) {
   const [visible, setVisible] = useState(false);
   return (

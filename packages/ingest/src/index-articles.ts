@@ -1,12 +1,10 @@
 import { indexTerms, indexVersionFor, searchText, type Embedder } from "@pla/core/retrieval";
 import { listUnindexed, saveArticleIndex, type Database } from "@pla/db";
 
+// 每批处理多少条条文。
 const BATCH_SIZE = 32;
 
-/**
- * Builds search data for every article that lacks it. Each batch is saved on its own, so an
- * interrupted run continues where it stopped. Returns the number of articles indexed.
- */
+/** 为缺少检索数据的条文建立索引。每一批单独保存，所以中断后可以从停下的地方继续。返回建立索引的条文数量。 */
 export async function indexArticles(
   db: Database,
   embedder: Embedder,

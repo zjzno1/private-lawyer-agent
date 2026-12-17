@@ -4,7 +4,7 @@ export { ConfigError, EnvSchema, parseEnv, requireLlmApiKey, type Env } from "./
 
 let cached: Env | undefined;
 
-/** Loads and caches configuration from process.env. Call once at process startup. */
+/** 从 process.env 读取配置并缓存。进程启动时调用一次。 */
 export function loadEnv(): Env {
   cached ??= parseEnv(process.env);
   return cached;

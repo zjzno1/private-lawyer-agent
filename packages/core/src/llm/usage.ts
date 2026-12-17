@@ -1,5 +1,6 @@
 import type { Usage } from "./types";
 
+/** 合并两次调用的用量。只要有一方费用未知，总费用就是未知（null），不能当作 0。 */
 export function addUsage(a: Usage, b: Usage): Usage {
   return {
     model: b.model,

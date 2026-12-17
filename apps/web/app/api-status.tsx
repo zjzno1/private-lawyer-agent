@@ -14,7 +14,7 @@ const LABEL: Record<State, string> = {
   unreachable: "无法连接服务",
 };
 
-/** Shows whether the API and its dependencies are reachable. */
+/** 显示 API 及其依赖是否可用。 */
 export function ApiStatus() {
   const [state, setState] = useState<State>("loading");
 
@@ -22,7 +22,7 @@ export function ApiStatus() {
     const controller = new AbortController();
     fetch(`${API_BASE_URL}/ready`, { signal: controller.signal })
       .then(async (res) => {
-        // /ready answers 503 with a valid body when degraded, so parse regardless of status.
+        // /ready 在部分不可用时返回 503，但响应体仍然有效，所以不管状态码都进行解析。
         const parsed = ReadinessSchema.safeParse(await res.json());
         setState(parsed.success ? parsed.data.status : "unreachable");
       })

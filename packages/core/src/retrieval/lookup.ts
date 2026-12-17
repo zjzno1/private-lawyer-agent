@@ -2,25 +2,26 @@ import type { Source } from "@pla/shared";
 import { formatArticleLabel } from "../law/index";
 import type { Evidence, Retriever } from "./retriever";
 
-/** An article as shown to people and to other programs: the text plus where it comes from and whether it applies. */
+/** 展示给用户或提供给其他程序的条文：原文、出处，以及是否适用。 */
 export interface ArticleView {
   id: string;
-  /** For example "民法典第五百八十六条". */
+  /** 例如“民法典第五百八十六条”。 */
   label: string;
   law: string;
   lawTitle: string;
   lawType: Evidence["lawType"];
   number: number;
-  /** Chapters and sections, outermost first. */
+  /** 所属的编、章、节，从外到内排列。 */
   path: string[];
   text: string;
-  /** Whether this version was in force on the day asked about. A repealed law can still be quoted. */
+  /** 这个版本在所查日期是否有效。已废止的法律仍然可以引用。 */
   inForce: boolean;
   effectiveFrom: string;
   effectiveTo: string | null;
   sourceUrl: string;
 }
 
+/** 把检索结果转换为 ArticleView，去掉内部字段。 */
 export function toArticleView(e: Evidence): ArticleView {
   return {
     id: e.id,
@@ -38,7 +39,7 @@ export function toArticleView(e: Evidence): ArticleView {
   };
 }
 
-/** The form in which an answer shows an article it relies on. */
+/** 回答中展示所依据条文的格式。 */
 export function toSource(e: Evidence): Source {
   return {
     id: e.id,
@@ -54,8 +55,8 @@ export function toSource(e: Evidence): Source {
 }
 
 /**
- * Finds one article named in `citation`, such as "民法典第586条" or "合同法第一百一十四条". Without a law
- * name nothing is returned: guessing the law would give the wrong text with full confidence.
+ * 查找 `citation` 中点名的一条，例如“民法典第586条”或“合同法第一百一十四条”。没有法律名称时不返回任何内容：
+ * 猜测是哪部法律，可能会言之凿凿地给出错误的原文。
  */
 export async function lookupArticle(retriever: Retriever, citation: string, asOf: string): Promise<ArticleView | undefined> {
   const { evidence } = await retriever.search({ query: citation, asOf, limit: 5 });
@@ -63,12 +64,12 @@ export async function lookupArticle(retriever: Retriever, citation: string, asOf
   return cited ? toArticleView(cited) : undefined;
 }
 
-/** "exact": the quote appears word for word, ignoring white space. "unknown": the article was not found. */
+/** "exact"：引文逐字出现（忽略空白）。"altered"：条文存在，但引文与原文不一致。"unknown"：没有找到条文。 */
 export type QuoteVerdict = "exact" | "altered" | "unknown";
 
 const withoutSpace = (text: string) => text.replace(/\s/g, "");
 
-/** Checks a quote against the stored text of the article it claims to come from. */
+/** 把引文与它声称来自的条文原文进行核对。 */
 export async function verifyQuote(
   retriever: Retriever,
   { citation, quote, asOf }: { citation: string; quote: string; asOf: string },
@@ -76,7 +77,7 @@ export async function verifyQuote(
   const { evidence } = await retriever.search({ query: citation, asOf, limit: 5 });
   const cited = evidence.filter((e) => e.match.cited);
   if (cited.length === 0) return { verdict: "unknown" };
-  // A citation may name several articles; the quote has to come from one of them.
+  // 一次可能点名多条，引文必须来自其中一条。
   const source = quote.trim() ? cited.find((e) => withoutSpace(e.text).includes(withoutSpace(quote))) : undefined;
   return { verdict: source ? "exact" : "altered", article: source ?? cited[0] };
 }

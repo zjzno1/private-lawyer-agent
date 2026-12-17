@@ -6,32 +6,35 @@ import { conversations, conversationTurns } from "./schema";
 const MAX_LISTED = 100;
 const MAX_TITLE_CHARS = 40;
 
+/** 一轮等待回答的提问。 */
 export interface OpenTurn {
   conversationId: string;
   position: number;
-  /** Every turn up to and including this one, oldest first. */
+  /** 到这一轮为止（包含这一轮）的全部问答，最早的在前。 */
   turns: ConversationTurn[];
 }
 
-/** Every method takes the owner, and treats a conversation of somebody else like one that does not exist. */
+/** 每个方法都要传入归属者；别人的对话一律当作不存在处理。 */
 export interface ConversationStore {
   list(ownerHash: string): Promise<ConversationSummary[]>;
   get(ownerHash: string, id: string): Promise<Conversation | undefined>;
-  /** Stores a question, in a new conversation if no id is given. */
+  /** 保存一个问题；没有提供 id 时新建对话。 */
   ask(ownerHash: string, question: string, id?: string): Promise<OpenTurn | undefined>;
-  /** Returns the last turn, to answer it again. */
+  /** 返回最后一轮，以便重新回答。 */
   reopen(ownerHash: string, id: string): Promise<OpenTurn | undefined>;
-  /** Returns false if the conversation is gone or the question has been answered in the meantime. */
+  /** 对话已被删除，或问题在此期间已有回答时，返回 false。 */
   saveAnswer(turn: OpenTurn, answer: Answer, steps: Step[]): Promise<boolean>;
-  /** Deletes the conversation with all its turns. Returns false if there was none. */
+  /** 删除对话及其全部问答。对话不存在时返回 false。 */
   remove(ownerHash: string, id: string): Promise<boolean>;
-  /** Gives every conversation of one owner to another, e.g. a visitor's to the account they log in to. */
+  /** 把一个归属者的全部对话转给另一个，例如访客登录后，转到账号名下。 */
   transfer(fromOwner: string, toOwner: string): Promise<number>;
-  /** Deletes what has not been used for `days` days. Returns the number of conversations deleted. */
+  /** 删除 `days` 天没有使用的对话。返回删除的数量。 */
   removeExpired(days: number): Promise<number>;
 }
 
+/** 对话存储的 PostgreSQL 实现。 */
 export function createConversationStore(db: Database): ConversationStore {
+  // 查询条件同时限定 id 和归属者，权限检查就不会遗漏。
   const owned = (ownerHash: string, id: string) => and(eq(conversations.id, id), eq(conversations.ownerHash, ownerHash));
   const turnsOf = (tx: Pick<Database, "select">, id: string): Promise<(ConversationTurn & { position: number })[]> =>
     tx
@@ -68,7 +71,7 @@ export function createConversationStore(db: Database): ConversationStore {
 
     async ask(ownerHash, question, id) {
       return db.transaction(async (tx) => {
-        // The update also locks the row, so two questions sent at once get different positions.
+        // 更新操作同时会锁住这一行，所以同时发送的两个问题会得到不同的序号。
         const [conversation] = id
           ? await tx
               .update(conversations)
@@ -103,6 +106,7 @@ export function createConversationStore(db: Database): ConversationStore {
           and(
             eq(conversationTurns.conversationId, conversationId),
             eq(conversationTurns.position, position),
+            // 只在还没有回答时写入，避免覆盖已经保存的回答。
             isNull(conversationTurns.answer),
           ),
         );
@@ -132,7 +136,7 @@ export function createConversationStore(db: Database): ConversationStore {
   };
 }
 
-/** The start of the question. Splitting by code point keeps rare characters and emoji whole. */
+/** 取问题的开头作为标题。按码点拆分，生僻字和表情符号不会被截成两半。 */
 function titleFrom(question: string): string {
   const chars = [...question.replace(/\s+/g, " ").trim()];
   return chars.length > MAX_TITLE_CHARS ? `${chars.slice(0, MAX_TITLE_CHARS).join("")}…` : chars.join("");

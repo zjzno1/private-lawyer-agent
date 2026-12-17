@@ -12,30 +12,31 @@ import {
   type StreamedEvent,
 } from "./chat-client";
 
+/** 界面上的一条消息。 */
 export interface UiMessage {
   id: string;
   role: "user" | "assistant";
-  /** The user's text; empty for answers. */
+  /** 用户输入的文字；回答的这个字段为空。 */
   content: string;
   status: "running" | "done" | "stopped" | "error";
   steps: Step[];
   answer?: Answer;
   error?: string;
-  /** The connection dropped and the client is reconnecting to the answer, which goes on on the server. */
+  /** 连接断开了，客户端正在重新连接；回答仍在服务端继续。 */
   reconnecting?: boolean;
-  /** When the question was sent, in ms since the epoch. Unknown for an answer picked up after a reload. */
+  /** 提问的时间，毫秒时间戳。刷新页面后接上的回答没有这个值。 */
   startedAt?: number | undefined;
-  /** How long the server worked on the answer. Known only for answers given since the page was opened. */
+  /** 服务端生成回答所用的时间。只有打开页面之后得到的回答才有。 */
   latencyMs?: number | undefined;
 }
 
-// crypto.randomUUID only exists on HTTPS and localhost, so it would break over a plain LAN address.
+// crypto.randomUUID 只在 HTTPS 和 localhost 下可用，用局域网地址访问时会出错，所以使用递增编号。
 let nextId = 0;
 const newId = () => `m${++nextId}`;
 
 const userMessage = (content: string): UiMessage => ({ id: newId(), role: "user", content, status: "done", steps: [] });
 
-/** A stored conversation as messages. A question without an answer was stopped or failed. */
+/** 把保存的对话转换为消息。没有回答的问题，说明被停止或失败了。 */
 export function toMessages(turns: ConversationTurn[]): UiMessage[] {
   return turns.flatMap(({ question, answer, steps }) => {
     const reply = { id: newId(), role: "assistant" as const, content: "", steps };
@@ -46,6 +47,7 @@ export function toMessages(turns: ConversationTurn[]): UiMessage[] {
   });
 }
 
+/** 根据收到的事件更新消息。纯函数，返回新对象，React 才能发现变化。 */
 function applyEvent(message: UiMessage, event: ChatEvent): UiMessage {
   switch (event.type) {
     case "start":
@@ -61,10 +63,10 @@ function applyEvent(message: UiMessage, event: ChatEvent): UiMessage {
   }
 }
 
-/** Waits between reconnects, in ms. About 15 s in all, well inside the 30 s the server waits for visitors. */
+/** 每次重新连接前的等待时间（毫秒）。总共约 15 秒，远小于服务端为访客保留的 30 秒。 */
 const RECONNECT_DELAYS = [500, 1_000, 2_000, 4_000, 8_000];
 
-/** Resolves after `ms`, and only once the browser is online again. Rejects if `signal` aborts. */
+/** 等待 `ms` 毫秒，并且浏览器恢复联网之后才完成。`signal` 中止时会失败。 */
 function pause(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     const abort = () => reject(signal.reason);
@@ -81,7 +83,7 @@ function pause(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-/** The open conversation is kept in the address, so that a reload or a bookmark returns to it. */
+/** 把当前对话的 id 放在地址栏中，这样刷新或收藏后能回到这个对话。 */
 const PARAM = "c";
 function setAddress(id: string | undefined): void {
   const url = new URL(window.location.href);
@@ -90,24 +92,22 @@ function setAddress(id: string | undefined): void {
   window.history.replaceState(window.history.state, "", url);
 }
 
+/** 聊天页面的全部状态和操作：提问、重试、停止、新建和打开对话，以及断线重连。 */
 export function useChat() {
   const [messages, setMessages] = useState<UiMessage[]>([]);
   const [conversationId, setConversationId] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string>();
-  /** The answer or the conversation being loaded. Only one at a time. */
+  /** 正在接收的回答或正在读取的对话，同一时间只有一个。 */
   const controllerRef = useRef<AbortController | null>(null);
-  /** Whether the server has the last question. If not, a retry has to send it again. */
+  /** 服务端是否已经保存最后一个问题。如果没有，重试时需要重新发送问题内容。 */
   const storedRef = useRef(false);
 
-  /** The answer being followed: what is needed to reconnect to it or to cancel it. */
+  /** 正在接收的回答：重新连接或取消时需要的信息。 */
   const runRef = useRef<{ runId: string; seq: number } | null>(null);
 
-  /**
-   * Shows the events of an answer. If the connection drops, reconnects and asks for the events after the last
-   * one seen; the server kept the answer going meanwhile.
-   */
+  /** 显示一个回答的事件。连接断开时重新连接，并请求最后看到的事件之后的内容；这期间回答仍在服务端继续。 */
   const follow = useCallback(async (conversation: UiMessage[], first: (signal: AbortSignal) => AsyncIterable<StreamedEvent>, startedAt?: number) => {
     const controller = new AbortController();
     controllerRef.current = controller;
@@ -119,16 +119,18 @@ export function useChat() {
     setMessages([...conversation, answer]);
     setLoadError(undefined);
     setBusy(true);
+    // source 是获取事件流的方式：第一次是提问，断线之后换成重新连接。
     let source = first;
     let failures = 0;
     try {
       for (;;) {
         try {
           for await (const { event, runId, seq } of source(controller.signal)) {
-            // After reset() or open() another conversation is on screen.
+            // 调用 reset() 或 open() 之后，屏幕上已经是另一个对话了。
             if (controllerRef.current !== controller) return;
             if (runId && seq !== undefined) {
               runRef.current = { runId, seq };
+              // 收到了新事件，说明连接正常，重新计算失败次数。
               failures = 0;
             }
             if (event.type === "start") {
@@ -142,12 +144,12 @@ export function useChat() {
         } catch (err) {
           if (controller.signal.aborted) throw err;
           const run = runRef.current;
-          // A rejected request (rate limit, unknown conversation) will not change by asking again.
+          // 被服务端拒绝的请求（限流、对话不存在），再次请求也不会改变结果。
           const lost = !(err instanceof ChatRequestError) || err.error.code === "not_found";
           if (!run || !lost) throw err;
           const delay = RECONNECT_DELAYS[failures++];
           if (delay === undefined || (err instanceof ChatRequestError && err.error.code === "not_found")) {
-            // The run is gone (finished long ago, or the server restarted). The stored conversation tells how it ended.
+            // 这次运行已经不存在了（早已结束，或者服务端重启过）。读取保存的对话就能知道结果。
             throw new LostRunError();
           }
           update((m) => ({ ...m, reconnecting: true }));
@@ -156,6 +158,7 @@ export function useChat() {
         }
       }
     } catch (err) {
+      // 区分三种结束方式：用户停止、没能接上回答、其他错误。
       if (controller.signal.aborted) {
         update((m) => ({ ...m, status: "stopped", reconnecting: false }));
       } else if (err instanceof LostRunError) {
@@ -165,6 +168,7 @@ export function useChat() {
         update((m) => ({ ...m, status: "error", reconnecting: false, error }));
       }
     } finally {
+      // 只有仍是当前请求时才清理，避免影响之后开始的请求。
       if (controllerRef.current === controller) {
         controllerRef.current = null;
         runRef.current = null;
@@ -173,11 +177,13 @@ export function useChat() {
     }
   }, []);
 
+  /** 发送问题，并接收它的回答。 */
   const run = useCallback(
     (conversation: UiMessage[], body: ChatBody) => follow(conversation, (signal) => streamChat(body, signal), Date.now()),
     [follow],
   );
 
+  /** 提出一个新问题。正在回答时忽略。 */
   const send = useCallback(
     (text: string) => {
       const content = text.trim();
@@ -188,7 +194,7 @@ export function useChat() {
     [messages, conversationId, run],
   );
 
-  /** Replaces the last answer, which failed or was stopped, with a new one. */
+  /** 用新的回答替换最后一个失败或被停止的回答。 */
   const retry = useCallback(() => {
     if (controllerRef.current) return;
     const lastUser = messages.findLastIndex((m) => m.role === "user");
@@ -201,12 +207,14 @@ export function useChat() {
     );
   }, [messages, conversationId, run]);
 
+  /** 停止生成：先断开本地连接，再通知服务端取消。 */
   const stop = useCallback(() => {
     const run = runRef.current;
     controllerRef.current?.abort();
     if (run) void cancelRun(run.runId);
   }, []);
 
+  /** 清空界面，开始新对话。 */
   const reset = useCallback(() => {
     controllerRef.current?.abort();
     controllerRef.current = null;
@@ -219,23 +227,25 @@ export function useChat() {
     setAddress(undefined);
   }, []);
 
+  /** 打开一个历史对话。 */
   const open = useCallback(
     async (id: string) => {
       reset();
       const controller = new AbortController();
       controllerRef.current = controller;
       setLoading(true);
-      // Set before loading: if that fails, a reload tries the same conversation again.
+      // 在读取之前设置：如果读取失败，刷新页面会再次尝试同一个对话。
       setAddress(id);
       try {
         const { turns } = await getConversation(id, controller.signal);
-        // The last question may still be being answered, e.g. after a reload or on another device.
+        // 最后一个问题可能仍在回答中，例如刷新页面之后，或者是在另一台设备上提问的。
         const runId = turns.at(-1)?.answer ? undefined : await findActiveRun(id, controller.signal).catch(() => undefined);
         if (controllerRef.current !== controller) return;
         storedRef.current = true;
         setConversationId(id);
         const messages = toMessages(turns);
         if (runId) {
+          // 让出控制权，由 follow 接管；从编号 0 开始，重新接收全部事件。
           controllerRef.current = null;
           setLoading(false);
           void follow(messages.slice(0, -1), (signal) => resumeRun(runId, 0, signal));
@@ -255,6 +265,7 @@ export function useChat() {
     [reset, follow],
   );
 
+  // 页面打开时，如果地址栏中有对话 id，就直接打开它；离开页面时断开连接。
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get(PARAM);
     if (id) void open(id);
@@ -264,6 +275,7 @@ export function useChat() {
   return { messages, conversationId, busy, loading, loadError, send, retry, stop, reset, open };
 }
 
+/** 连接断开，并且无法再接上原来的运行。 */
 class LostRunError extends Error {
   override name = "LostRunError";
 }

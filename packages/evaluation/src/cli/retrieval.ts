@@ -8,8 +8,8 @@ import { readRetrievalCases } from "../dataset";
 import { evaluateRetrieval, idsOf, type Search } from "../evaluate";
 
 /**
- * Compares the search methods on one split: pnpm eval:retrieval [--split dev|test] [--rewrite]
- * "--rewrite" adds the agent's query rewriting, which calls the LLM once per case.
+ * 在一组用例上比较各种检索方法：pnpm eval:retrieval [--split dev|test] [--rewrite]
+ * "--rewrite" 会加上 Agent 的问题改写，每个用例调用一次模型。
  */
 const { values } = parseArgs({
   options: { split: { type: "string", default: "test" }, rewrite: { type: "boolean", default: false } },
@@ -22,9 +22,10 @@ const pool = createPool({ connectionString: env.DATABASE_URL });
 try {
   const store = createArticleStore(createDatabase(pool));
   const embedder = createEmbedderFromEnv(env);
-  // Loads the model first, so that its start-up time does not distort the latency.
+  // 先加载模型，避免启动时间影响延迟数据。
   await embedder.embed(["warm-up"]);
 
+  // 直接用原始问题检索，不经过改写。
   const direct = (methods: { keyword: boolean; vector: boolean }): Search => {
     const retriever = createRetriever({ store, embedder, methods });
     return async (c) => idsOf(await retriever.search({ query: c.query, asOf: c.asOf, limit: 10 }));
@@ -39,7 +40,7 @@ try {
     const retriever = createRetriever({ store, embedder });
     searches["hybrid + rewrite"] = async (c) => {
       const { data } = await planResearch(llm, [{ role: "user", content: c.query }], c.asOf);
-      // Asking back or declining means that nothing was found for this query.
+      // 追问或拒绝回答，意味着这个问题没有检索到任何内容。
       if (data.route !== "research") {
         console.log(`  ${c.id} was not searched (${data.route})`);
         return [];

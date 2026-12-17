@@ -8,27 +8,28 @@ export interface LawService {
 }
 
 export interface LawServiceOptions {
-  /** Searches per address and minute. Each one may call the embedding service. */
+  /** 每个地址每分钟的检索次数。每次检索都可能调用向量服务。 */
   perMinute?: number;
   clock?: () => number;
 }
 
 const MINUTE = 60_000;
 
-/** Statute search for people who want to read the law themselves. No model is involved, so it costs nothing per call. */
+/** 供想自己查看法律原文的人检索法条。不调用模型，所以每次检索不产生费用。 */
 export function createLawService(
   retriever: Retriever,
   today: () => string,
   { perMinute = 30, clock = () => Date.now() }: LawServiceOptions = {},
 ): LawService {
-  // Kept in memory: a restart resets the counts, which is acceptable for a limit this short.
+  // 保存在内存中：重启会清零，对这么短的限制来说可以接受。
   const windows = new Map<string, { start: number; count: number }>();
 
+  /** 固定窗口限流：窗口过期就重新开始计数。 */
   function admit(address: string): boolean {
     const now = clock();
     const current = windows.get(address);
     if (!current || now - current.start >= MINUTE) {
-      // Old windows are dropped here, so the map cannot grow without bound.
+      // 在这里清理过期的窗口，避免 Map 无限增长。
       if (windows.size > 10_000) for (const [key, w] of windows) if (now - w.start >= MINUTE) windows.delete(key);
       windows.set(address, { start: now, count: 1 });
       return true;

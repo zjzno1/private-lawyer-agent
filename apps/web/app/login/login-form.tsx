@@ -10,6 +10,7 @@ import { Shell } from "../shell";
 
 type Mode = "login" | "register";
 
+/** 登录和注册共用的表单。 */
 export function LoginForm() {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>("login");
@@ -28,6 +29,7 @@ export function LoginForm() {
       router.replace("/");
     } catch (err) {
       setError(err instanceof Error ? err.message : "请求失败，请稍后再试。");
+      // 成功时保持等待状态，直到页面跳转；只有失败时才恢复按钮。
       setPending(false);
     }
   }

@@ -9,13 +9,14 @@ import { Icon } from "./icons";
 
 interface Props {
   message: UiMessage;
-  /** Set on the last answer only. */
+  /** 只在最后一个回答上提供。 */
   onRetry?: (() => void) | undefined;
-  /** Whether the side panel shows the statutes of this answer. */
+  /** 侧边面板是否正在显示这个回答的法条。 */
   sourcesShown: boolean;
   onShowSources: (messageId: string | undefined) => void;
 }
 
+/** 一条消息。用 memo 避免更新最后一个回答时，重新渲染之前的所有消息。 */
 export const Message = memo(function Message({ message, onRetry, sourcesShown, onShowSources }: Props) {
   if (message.role === "user") {
     return (
@@ -85,7 +86,7 @@ export const Message = memo(function Message({ message, onRetry, sourcesShown, o
   );
 });
 
-/** Hidden from screen readers: a number that keeps changing is noise there. */
+/** 对屏幕阅读器隐藏：不断变化的数字只会造成干扰。 */
 function Elapsed({ since }: { since: number }) {
   const [now, setNow] = useState(since);
   useEffect(() => {
@@ -99,7 +100,7 @@ function Elapsed({ since }: { since: number }) {
   );
 }
 
-/** While running, the last step is the one in progress. */
+/** 运行时，最后一步就是正在进行的步骤。 */
 function Steps({ steps, running = false }: { steps: Step[]; running?: boolean }) {
   return (
     <ol className={styles.steps}>
@@ -112,6 +113,7 @@ function Steps({ steps, running = false }: { steps: Step[]; running?: boolean })
   );
 }
 
+/** 把步骤转换为给用户看的说明。 */
 function describeStep(step: Step): string {
   switch (step.name) {
     case "understand":

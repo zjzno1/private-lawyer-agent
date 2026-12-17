@@ -1,3 +1,4 @@
+// API 进程的入口：读取配置、创建各项依赖、启动 HTTP 服务、定期清理、优雅退出。
 import { serve } from "@hono/node-server";
 import { createAgent } from "@pla/core/agent";
 import { loadEnv } from "@pla/core/config";
@@ -30,7 +31,7 @@ const pool = createPool({ connectionString: env.DATABASE_URL });
 const db = createDatabase(pool);
 const conversations = createConversationStore(db);
 const runs = createRunStore(db);
-/** Runs hold no conversation content, so they are kept longer than conversations, for trends. */
+/** 运行记录不含对话内容，所以比对话保留得更久，用来观察趋势。 */
 const RUN_RETENTION_DAYS = 180;
 const counters = createRateLimitStore(db);
 const auth = createAuthService(createAccountStore(db), conversations, counters, { sessionDays: env.SESSION_DAYS });
@@ -46,7 +47,7 @@ const retriever = createRetriever({
   onDegraded: (err) => console.error("[api] embedding service failed:", err instanceof Error ? err.message : err),
 });
 
-// The API still starts without a key, so health checks and other routes keep working.
+// 没有模型密钥时 API 照样启动，健康检查和其他接口仍然可用。
 const agent = env.LLM_API_KEY
   ? createAgent({
       llm: createLLMProvider(env),
@@ -76,6 +77,7 @@ const server = serve({ fetch: app.fetch, port: env.API_PORT }, (info) => {
   console.log(`[api] listening on http://localhost:${info.port}`);
 });
 
+/** 删除过期的对话、限流计数、登录会话、运行记录和已保存的步骤。失败只记录日志，不影响服务。 */
 async function cleanUp(): Promise<void> {
   try {
     const removed = await conversations.removeExpired(env.CONVERSATION_RETENTION_DAYS);
@@ -91,10 +93,12 @@ async function cleanUp(): Promise<void> {
     console.error("[api] clean-up failed:", describeError(err));
   }
 }
+// 启动时清理一次，之后每天一次。unref 让这个定时器不会阻止进程退出。
 void cleanUp();
 setInterval(() => void cleanUp(), 24 * 60 * 60 * 1000).unref();
 
 let shuttingDown = false;
+/** 收到退出信号时：停止接收新连接，关闭连接池，再退出进程。 */
 async function shutdown(signal: string): Promise<void> {
   if (shuttingDown) return;
   shuttingDown = true;

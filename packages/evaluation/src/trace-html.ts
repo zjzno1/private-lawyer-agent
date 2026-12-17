@@ -3,19 +3,21 @@ import { formatRunsReport, type RunRow, type RunsSummary } from "./runs-report";
 
 export type TracedRun = RunRow & { id: string };
 
+// 转义 HTML 特殊字符，所有动态内容写入页面前都要经过它。
 const escape = (text: string) =>
   text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 const dollars = (usd: number | null) => (usd === null ? "no price" : `$${usd.toFixed(4)}`);
 
-/** Which runs are worth a look: every failure, then the slowest answers. */
+/** 哪些运行值得查看：所有失败的，以及最慢的几次回答。 */
 export function pickRuns(runs: readonly TracedRun[], slowest: number): TracedRun[] {
   const failed = runs.filter((r) => r.outcome === "error");
   const rest = runs.filter((r) => r.outcome !== "error").sort((a, b) => b.latencyMs - a.latencyMs);
   return [...failed.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()), ...rest.slice(0, slowest)];
 }
 
+/** 鼠标悬停在一次模型调用上时显示的详情。 */
 function callTitle(c: LLMCallSpan): string {
   const parts = [
     `${c.tier} model ${c.model ?? "?"}, thinking ${c.thinking}`,
@@ -28,9 +30,10 @@ function callTitle(c: LLMCallSpan): string {
   return parts.filter(Boolean).join("\n");
 }
 
-/** One row per node, its model calls drawn inside it, on the time axis of the whole run. */
+/** 每个节点一行，其中的模型调用画在节点内部，时间轴对应整次运行。 */
 function waterfall(run: TracedRun): string {
   const total = Math.max(run.latencyMs, ...run.spans.map((s) => s.startMs + s.durationMs), 1);
+  // 把时间换算为百分比位置；宽度至少 0.4%，否则太短的看不见。
   const at = (start: number, duration: number) =>
     `left:${((start / total) * 100).toFixed(2)}%;width:${Math.max((duration / total) * 100, 0.4).toFixed(2)}%`;
   const row = (s: NodeSpan) => {
@@ -56,8 +59,8 @@ function waterfall(run: TracedRun): string {
 }
 
 /**
- * A self-contained page for the operator: the text report, then a timeline of each chosen run. Runs hold no
- * questions or answers, so the page holds none either and can be shared to discuss performance.
+ * 供运营者查看的独立页面：先是文本报告，然后是所选运行的时间线。运行记录不含问题和回答，所以页面中也没有，
+ * 可以分享出去讨论性能。
  */
 export function renderTraceHtml(summary: RunsSummary, runs: readonly TracedRun[]): string {
   return `<!DOCTYPE html>

@@ -2,13 +2,13 @@ import { applyMigrations, createDatabase, createPool } from "@pla/db";
 import { readArticles, readManifest } from "../data-dir";
 import { importLaw } from "../import";
 
-/** data/laws/*.jsonl -> database. Safe to run repeatedly. */
+/** data/laws/*.jsonl -> 数据库。可以重复执行。 */
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) throw new Error("DATABASE_URL is not set");
 
 const pool = createPool({ connectionString, max: 1 });
 try {
-  // Includes the agent's checkpoint tables, so a database set up by this step alone is complete.
+  // 也会创建 Agent 的 checkpoint 表，所以只执行这一步，数据库就是完整的。
   await applyMigrations(pool);
   const db = createDatabase(pool);
   for (const entry of await readManifest()) {

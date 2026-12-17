@@ -5,16 +5,19 @@ import type { Evidence } from "../retrieval/index";
 import type { Draft } from "./schemas";
 import type { Issue } from "./verify";
 
+/** 带编号的条文，供模型引用。 */
 export interface LabelledEvidence extends Evidence {
-  /** Short name the model uses to cite the article: "E1", "E2", ... */
+  /** 模型引用条文时使用的短编号："E1"、"E2"…… */
   ref: string;
 }
 
-/** The conversation travels as one quoted block, so that nothing in it can pose as an instruction. */
+/** 把整段对话作为一个引用块传入，这样其中的任何内容都不能冒充指令。 */
 function quoteConversation(turns: readonly ChatTurn[]): string {
+  // 把 "<" 换成全角，用户就无法伪造 </user> 之类的标签来提前结束引用块。
   return turns.map((t) => `<${t.role}>\n${t.content.replaceAll("<", "＜")}\n</${t.role}>`).join("\n");
 }
 
+/** 第一步（理解问题）的提示词。mayClarify 为 false 时去掉追问选项，避免连续追问。 */
 export function understandPrompt(turns: readonly ChatTurn[], today: string, mayClarify: boolean): ChatMessage[] {
   const system = `你负责分析用户的法律问题并制定检索计划，不负责回答。今天是 ${today}。
 
@@ -36,6 +39,7 @@ research 的字段：
   ];
 }
 
+/** 把条文排成提示词中的检索材料，标注编号和有效期。 */
 function formatEvidence(evidence: readonly LabelledEvidence[]): string {
   return evidence
     .map((e) => {
@@ -51,10 +55,11 @@ export interface AnswerPromptInput {
   evidence: readonly LabelledEvidence[];
   asOf: readonly string[];
   maySearch: boolean;
-  /** Set when an earlier draft failed verification. */
+  /** 之前的草稿没通过核验时才有值。 */
   rejected?: { draft: Draft; issues: readonly Issue[] };
 }
 
+/** 写回答（或修改草稿）的提示词。maySearch 决定模型能不能要求再次检索。 */
 export function answerPrompt({ question, turns, evidence, asOf, maySearch, rejected }: AnswerPromptInput): ChatMessage[] {
   const system = `你是中国民事法律研究助手，根据检索到的条文回答问题，读者是没有法律背景的普通人。
 
@@ -94,6 +99,7 @@ ${formatEvidence(evidence)}`;
     { role: "system", content: system },
     { role: "user", content: user },
   ];
+  // 修改模式：把旧草稿作为模型自己的发言放回对话，再附上程序发现的问题清单。
   if (rejected) {
     messages.push(
       { role: "assistant", content: JSON.stringify(rejected.draft) },
@@ -110,6 +116,7 @@ ${rejected.issues.map((i) => `- ${describe(i)}${i.message}`).join("\n")}
 }
 
 const SECTION_NAMES = { points: "要点", suggestions: "建议", caveats: "注意事项" };
+/** 把问题所在位置翻译成中文，例如“第 2 个要点：”。 */
 function describe({ at }: Issue): string {
   return at.section === "conclusion" ? "结论：" : `第 ${at.index + 1} 个${SECTION_NAMES[at.section]}：`;
 }

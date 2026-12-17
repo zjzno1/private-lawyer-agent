@@ -1,6 +1,7 @@
 import type { RetrievalCase } from "./dataset";
 import { mean, percentile, recallAtK, reciprocalRank } from "./metrics";
 
+/** 检索评测报告：召回率、MRR、延迟，以及漏掉的条文。 */
 export interface RetrievalReport {
   cases: number;
   recallAt5: number;
@@ -10,9 +11,10 @@ export interface RetrievalReport {
   misses: { id: string; query: string; missing: string[] }[];
 }
 
-/** Returns article ids, best first. Must throw rather than return a degraded result. */
+/** 返回条文 id，最相关的在前。结果降级时必须抛出异常，不能照样返回。 */
 export type Search = (testCase: RetrievalCase) => Promise<string[]>;
 
+/** 逐条运行用例（不并行，以免影响延迟数据），再汇总指标。 */
 export async function evaluateRetrieval(search: Search, cases: RetrievalCase[]): Promise<RetrievalReport> {
   const rows = [];
   for (const c of cases) {
@@ -34,7 +36,7 @@ export async function evaluateRetrieval(search: Search, cases: RetrievalCase[]):
   };
 }
 
-/** Keyword-only numbers must never be reported as the result of the full pipeline. */
+/** 只用关键词检索得到的数字，绝不能当作完整流程的结果。 */
 export function idsOf(result: { evidence: { id: string }[]; degraded: boolean }): string[] {
   if (result.degraded) throw new Error("The embedding service failed during the evaluation");
   return result.evidence.map((e) => e.id);

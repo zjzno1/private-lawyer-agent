@@ -4,40 +4,44 @@ import type { ApiError } from "@pla/shared";
 export interface RateLimits {
   ipPerHour: number;
   ipPerDay: number;
-  /** All visitors together. */
+  /** 所有访客合计。 */
   dailyTotal: number;
 }
 
-/** Answers running at the same time. Kept in memory: they end when the process ends anyway. */
+/** 同时进行的回答数量。保存在内存中：进程结束时，这些回答也会结束。 */
 const CONCURRENT_PER_VISITOR = 1;
 const CONCURRENT_PER_ADDRESS = 3;
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
-/** Days start at midnight in China, so that "today" means the same to the operator and the visitors. */
+/** 以中国的零点作为一天的开始，这样运营者和访客对“今天”的理解一致。 */
 const CHINA_OFFSET = 8 * HOUR;
 
+/** 准入结果：允许时返回 release，拒绝时返回原因和等待时间。 */
 export type Admission =
-  | { ok: true; /** Call when the answer has ended. Calling it again does nothing. */ release: () => void }
+  | { ok: true; /** 回答结束时调用，重复调用没有影响。 */ release: () => void }
   | { ok: false; error: ApiError; retryAfterSeconds: number };
 
 export interface RateLimiter {
-  /** Decides whether a question from this address and visitor may be answered now. */
+  /** 决定现在能否回答来自这个地址和访客的问题。 */
   admit(address: string, owner: string): Promise<Admission>;
-  /** Deletes counters that can no longer matter. */
+  /** 删除不再有用的计数。 */
   removeOld(): Promise<number>;
 }
 
+// 计算 now 所在时间窗口的起点。
 const startOf = (now: number, size: number, offset = 0) =>
   new Date(Math.floor((now + offset) / size) * size - offset);
 
+/** 提问限流：先检查并发数量（内存），再检查次数（数据库）。 */
 export function createRateLimiter(store: RateLimitStore, limits: RateLimits, clock = () => Date.now()): RateLimiter {
   const running = new Map<string, number>();
 
-  /** Reserves a place in every group, or in none. */
+  /** 在每个分组中都占用一个名额，有一个满了就全都不占用。 */
   function hold(groups: [key: string, max: number][]): (() => void) | undefined {
     if (groups.some(([key, max]) => (running.get(key) ?? 0) >= max)) return undefined;
     for (const [key] of groups) running.set(key, (running.get(key) ?? 0) + 1);
+    // 用标志保证只释放一次，重复调用不会多减。
     let released = false;
     return () => {
       if (released) return;
@@ -52,7 +56,7 @@ export function createRateLimiter(store: RateLimitStore, limits: RateLimits, clo
 
   return {
     async admit(address, owner) {
-      // Checked before the database, so that a burst of parallel requests is turned away cheaply.
+      // 在访问数据库之前检查，这样突发的并行请求能以很低的成本被拒绝。
       const release = hold([
         [`visitor:${owner}`, CONCURRENT_PER_VISITOR],
         [`address:${address}`, CONCURRENT_PER_ADDRESS],
@@ -62,7 +66,7 @@ export function createRateLimiter(store: RateLimitStore, limits: RateLimits, clo
       const now = clock();
       const hour = startOf(now, HOUR);
       const day = startOf(now, DAY, CHINA_OFFSET);
-      // Always in this order: the shared total is locked last and for the shortest time.
+      // 始终按这个顺序：共享的总量最后加锁，占用锁的时间最短。
       const buckets: (Bucket & { size: number })[] = [
         { key: `address:${address}:hour`, windowStart: hour, limit: limits.ipPerHour, size: HOUR },
         { key: `address:${address}:day`, windowStart: day, limit: limits.ipPerDay, size: DAY },
@@ -77,6 +81,7 @@ export function createRateLimiter(store: RateLimitStore, limits: RateLimits, clo
       }
       if (full < 0) return { ok: true, release };
 
+      // 被拒绝了，立即归还并发名额。
       release();
       const bucket = buckets[full]!;
       const retryAfterSeconds = Math.max(1, Math.ceil((bucket.windowStart.getTime() + bucket.size - now) / 1000));

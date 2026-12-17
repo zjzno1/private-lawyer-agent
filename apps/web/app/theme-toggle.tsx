@@ -5,8 +5,9 @@ import { currentTheme, onSystemThemeChange, setTheme, type Theme } from "../lib/
 import { Icon } from "./icons";
 import styles from "./shell.module.css";
 
+/** 深浅色切换按钮。 */
 export function ThemeToggle() {
-  // Unknown while the page is prerendered.
+  // 预渲染页面时还不知道主题。
   const [theme, setCurrent] = useState<Theme>();
 
   useEffect(() => {

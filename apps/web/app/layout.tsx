@@ -9,11 +9,12 @@ export const metadata: Metadata = {
   description: "研究中国合同法律问题，每句引文都能对照法条原文核对。",
 };
 
+/** 所有页面共用的 HTML 外壳。 */
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="zh-CN" suppressHydrationWarning>
       <head>
-        {/* Constant strings. They set data attributes before React runs, hence suppressHydrationWarning. */}
+        {/* 这些是固定的字符串。它们在 React 运行之前设置 data 属性，所以需要 suppressHydrationWarning。 */}
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT + ";" + SIDEBAR_SCRIPT }} />
       </head>
       <body>{children}</body>

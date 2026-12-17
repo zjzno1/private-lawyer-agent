@@ -12,8 +12,9 @@ import { agentContestant, closedBookContestant, readExamCases, runExam, type Con
 import { mean, percentile, wilsonInterval } from "../metrics";
 
 /**
- * Compares the agent with the same model answering from memory:
- * pnpm eval:exam --file <questions.jsonl> [--split dev|test] [--runs 1] [--only agent|closed-book] [--out <report.json>]
+ * 比较 Agent 与同一模型凭记忆作答的效果：
+ * pnpm eval:exam --file <questions.jsonl> [--split dev|test] [--runs 1] [--only agent|closed-book] [--out
+ * <report.json>]
  */
 const { values } = parseArgs({
   options: {
@@ -28,7 +29,7 @@ if (!values.file) throw new Error("Usage: pnpm eval:exam --file <questions.jsonl
 const runs = Number(values.runs);
 if (!Number.isInteger(runs) || runs < 1) throw new Error("--runs must be a positive whole number");
 
-// pnpm runs this from the package folder; paths are meant relative to where the command was typed.
+// pnpm 会在包目录中执行脚本；而路径是相对于输入命令时所在的目录。
 const fromCaller = (path: string) => resolve(process.env.INIT_CWD ?? process.cwd(), path);
 const file = fromCaller(values.file);
 const cases = (await readExamCases(file)).filter((c) => c.split === values.split);
@@ -39,7 +40,7 @@ const pool = createPool({ connectionString: env.DATABASE_URL });
 try {
   const llm = createLLMProvider(env);
   const inner = createRetriever({ store: createArticleStore(createDatabase(pool)), embedder: createEmbedderFromEnv(env) });
-  // Numbers from a keyword-only fallback must never be reported as the result of the full pipeline.
+  // 降级为只用关键词检索时得到的数字，绝不能当作完整流程的结果。
   const retriever: Retriever = {
     async search(request) {
       const result = await inner.search(request);
@@ -73,13 +74,14 @@ try {
     split: values.split,
     questionsSha256: createHash("sha256").update(await readFile(file)).digest("hex"),
   };
-  // Saved after every run, so that a later failure does not lose answers that were paid for.
+  // 每轮结束后都保存，这样后面的失败不会丢掉已经花钱得到的回答。
   const save = async () => {
     if (!values.out) return;
     const out = fromCaller(values.out);
     await mkdir(dirname(out), { recursive: true });
     await writeFile(out, JSON.stringify({ meta, report }, null, 2));
   };
+  // 依次运行每个参赛者，并打印答错的题目和原因。
   for (const [name, contestant] of Object.entries(contestants)) {
     if (values.only && values.only !== name) continue;
     report[name] = [];
@@ -102,6 +104,7 @@ try {
   await pool.end();
 }
 
+/** 汇总一轮结果：正确率、引文准确性、耗时和费用。 */
 function summarize(results: ExamResult[]) {
   const correct = results.filter((r) => r.outcome === "correct").length;
   const [low, high] = wilsonInterval(correct, results.length);

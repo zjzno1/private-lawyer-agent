@@ -6,7 +6,7 @@ import { createEmbedderFromEnv, createRetriever } from "@pla/core/retrieval";
 import { createArticleStore, createDatabase, createPool } from "@pla/db";
 import { answerToText } from "@pla/shared";
 
-/** Runs the whole agent on one question and prints every step: pnpm agent:ask "<question>" */
+/** 用一个问题运行完整的 Agent，并打印每一步：pnpm agent:ask "<问题>" */
 const question = process.argv.slice(2).join(" ");
 if (!question) throw new Error('Usage: pnpm agent:ask "<question>"');
 

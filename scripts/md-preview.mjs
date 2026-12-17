@@ -12,8 +12,10 @@ export const IGNORED_DIRS = new Set([
   "node_modules", ".git", ".claude", ".next", ".pnpm-store", "dist", "out", "coverage", ".models", ".turbo",
 ]);
 
+// 响应头中带上根目录，用来判断端口上已有的服务是不是同一个预览。
 const ROOT_HEADER = "x-md-preview-root";
 
+// 允许读取的文件类型，其余一律拒绝。
 const MIME = {
   ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
   ".svg": "image/svg+xml", ".webp": "image/webp", ".md": "text/plain; charset=utf-8",
@@ -47,6 +49,7 @@ export async function listMarkdown(root, dir = root, out = []) {
   return out;
 }
 
+/** 创建预览服务：/ 返回页面，/api/tree 返回文件列表，/api/file 和 /raw 返回文件内容。 */
 export function createPreviewServer(root) {
   return createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
@@ -76,6 +79,7 @@ export function createPreviewServer(root) {
   });
 }
 
+// 预览页面，HTML、样式和脚本都写在这一个字符串中。注意其中的反斜杠需要写两遍。
 const PAGE = `<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -304,6 +308,7 @@ export async function isSamePreview(url, root) {
   }
 }
 
+/** 用系统默认浏览器打开网址，支持 macOS、Windows 和 Linux。 */
 function openBrowser(url) {
   const [cmd, args] = process.platform === "darwin" ? ["open", [url]]
     : process.platform === "win32" ? ["cmd", ["/c", "start", "", url]]

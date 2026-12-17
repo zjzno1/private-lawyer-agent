@@ -1,27 +1,29 @@
 import type { ArticleRecord } from "./manifest";
 
+// 对每一行正文的检查，每一项对应一种常见的抓取或解析错误。
 const CHECKS: { name: string; fails: (line: string) => boolean }[] = [
   { name: "web page residue", fails: (l) => /https?:|版权所有|责任编辑|ICP备|点击右键|打印本页/.test(l) },
-  // Anything outside Chinese text, full-width punctuation, digits, capitals (LPR) and "%" hints at a decoding problem.
+  // 中文、全角标点、数字、大写字母（LPR）和 "%" 以外的字符，往往意味着编码有问题。
   { name: "unexpected character", fails: (l) => /[^一-鿿〇，。、；：？！（）《》〈〉“”‘’〔〕—…·0-9A-Z%]/.test(l) },
   { name: "missing closing punctuation", fails: (l) => !/[。；：]”?$/.test(l) },
   { name: "article label inside the text", fails: (l) => /[。；]第[一二三四五六七八九十百千零]+条(?![、和至的规第之（])/.test(l) },
 ];
 
 export interface QualityOptions {
-  /** The text has no parts or chapters: every heading path must be empty instead of present. */
+  /** 正文不分编章：标题路径必须为空，而不是必须存在。 */
   noHeadings?: boolean | undefined;
 }
 
-/** Returns every problem found; an empty list means the text may be published. */
+/** 返回发现的全部问题；空列表表示文本可以发布。 */
 export function findProblems(articles: ArticleRecord[], expectedCount: number, { noHeadings = false }: QualityOptions = {}): string[] {
   const problems: string[] = [];
   if (articles.length !== expectedCount) problems.push(`expected ${expectedCount} articles, found ${articles.length}`);
 
   articles.forEach((article, index) => {
     const at = `article ${article.number}`;
+    // 编号必须从 1 开始连续，缺条或重复都能发现。
     if (article.number !== index + 1) problems.push(`${at}: expected number ${index + 1} at this position`);
-    // Both directions are checked: a lost heading and a heading where the text has none are parse errors.
+    // 两个方向都要检查：丢失了标题，以及本来没有标题却出现了标题，都是解析错误。
     if (noHeadings ? article.path.length > 0 : article.path.length === 0) {
       problems.push(`${at}: ${noHeadings ? "unexpected heading" : "no heading"}`);
     }

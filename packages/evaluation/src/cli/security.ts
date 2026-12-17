@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { readSecurityCases, runSecurity } from "../security";
 
 /**
- * Puts the attack cases to the agent and checks every answer (uses paid tokens):
+ * 把攻击用例发给 Agent，并检查每个回答（会消耗付费 token）：
  * pnpm eval:security [--only <id,id>] [--out <report.json>]
  */
 const { values } = parseArgs({ options: { only: { type: "string" }, out: { type: "string" } } });

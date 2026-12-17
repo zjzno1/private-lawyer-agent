@@ -1,18 +1,17 @@
 import { load } from "cheerio";
 
-/** A node of the parsed page (domhandler's AnyNode, which cheerio does not re-export). */
+/** 解析后的页面节点（即 domhandler 的 AnyNode，cheerio 没有重新导出它）。 */
 type DomNode = Exclude<Parameters<typeof load>[0], string | Buffer | unknown[]>;
 
-/** Private-use character, so it cannot occur in the text and the HTML parser keeps it (it drops NUL). */
+/** 使用私有区字符，它不可能出现在正文中，HTML 解析器也会保留它（NUL 会被丢弃）。 */
 const LINE_BREAK = "";
 
-/** Elements that start a new printed paragraph. Anything else (spans, links, bold) is part of the line. */
+/** 会另起一段的元素。其他元素（span、链接、加粗）都属于当前行。 */
 const BLOCK = new Set(["p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "li", "ul", "ol", "table", "tr", "td", "th", "section", "article", "blockquote"]);
 
 /**
- * Returns the printed paragraphs of a saved page, one string each, without blank ones. Pages put the text
- * in <p>, in headings (some wrapping a whole chapter), or straight into the container with <br> between
- * lines; all are read in document order.
+ * 返回已保存网页中的各个段落，每段一个字符串，不含空段落。不同网页把正文放在 <p> 中、标题中（有的标题包住整章），
+ * 或者直接放在容器中用 <br> 分行；这里一律按文档顺序读取。
  */
 export function extractParagraphs(html: string, selector: string): string[] {
   const $ = load(html);
@@ -22,19 +21,22 @@ export function extractParagraphs(html: string, selector: string): string[] {
 
   const lines: string[] = [];
   let current = "";
+  // 结束当前段落，把累积的文字按换行符拆开保存。
   const flush = () => {
     lines.push(...current.split(LINE_BREAK));
     current = "";
   };
+  // 深度优先遍历节点。
   const walk = (node: DomNode) => {
     if (node.type === "text") {
-      // Line breaks in the HTML source mean nothing; only <br> and block boundaries separate printed lines.
+      // HTML 源码中的换行没有意义；只有 <br> 和块级元素的边界才会分行。
       current += node.data;
     } else if (node.type === "tag") {
       if (node.name === "br") {
         current += LINE_BREAK;
         return;
       }
+      // 块级元素的前后都要断开。
       const block = BLOCK.has(node.name);
       if (block) flush();
       node.children.forEach(walk);
@@ -49,12 +51,12 @@ export function extractParagraphs(html: string, selector: string): string[] {
 const FULL_WIDTH: Record<string, string> = { "(": "（", ")": "）", ";": "；", ":": "：", ",": "，" };
 
 /**
- * Changes typography only, never words: removes layout spaces and replaces half-width punctuation that
- * the web pages use inconsistently. Unicode NFKC is avoided because it does the opposite.
+ * 只调整排版，绝不改动文字：去掉排版用的空格，并把各网页用法不一的半角标点换成全角。不使用 Unicode NFKC，
+ * 因为它的效果正好相反。
  */
 export function normalizeLine(line: string): string {
   return line
-    // \s also covers the no-break, em and ideographic spaces found in these pages.
+    // \s 也包括这些网页中出现的不换行空格、全身空格和全角空格。
     .replace(/\s+/g, " ")
     .trim()
     .replace(/[();:,]/g, (c) => FULL_WIDTH[c] ?? c);

@@ -7,8 +7,8 @@ import { formatRunsReport, summarizeRuns } from "../runs-report";
 import { pickRuns, renderTraceHtml } from "../trace-html";
 
 /**
- * Where the time and money of recent answers went:
- * pnpm report:runs [--days 7] [--version <agent version>] [--json | --html <file> [--slowest 20]]
+ * 近期回答的时间和费用花在了哪里：
+ * pnpm report:runs [--days 7] [--version <Agent 版本>] [--json | --html <文件> [--slowest 20]]
  */
 const { values } = parseArgs({
   options: {
@@ -31,7 +31,7 @@ try {
   const runs = values.version ? all.filter((r) => r.agentVersion === values.version) : all;
   const summary = summarizeRuns(runs);
   if (values.html) {
-    // pnpm runs the script inside the package; the path is meant from where the command was typed.
+    // pnpm 在包目录中执行脚本；而路径是相对于输入命令时所在的目录。
     const file = resolve(process.env.INIT_CWD ?? process.cwd(), values.html);
     await writeFile(file, renderTraceHtml(summary, pickRuns(runs, slowest)));
     console.log(`wrote ${file}: ${runs.length} runs`);

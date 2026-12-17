@@ -2,9 +2,9 @@ import { Hono } from "hono";
 import { getReadiness, type ReadinessProbes } from "../services/readiness";
 
 /**
- * - `GET /health`: liveness. Only proves the process is serving requests; never touches dependencies,
- *   so a slow database cannot make the orchestrator restart a healthy process.
- * - `GET /ready`: readiness. Checks dependencies; 503 tells the load balancer to stop routing here.
+ * - `GET /health`：存活检查。只说明进程能处理请求，从不访问依赖，所以数据库变慢时，
+ * 编排系统不会误把正常的进程重启。
+ * - `GET /ready`：就绪检查。会检查依赖；返回 503 表示让负载均衡停止向这里转发请求。
  */
 export function healthRoutes(probes: ReadinessProbes, version: string): Hono {
   const app = new Hono();

@@ -9,11 +9,13 @@ import styles from "../auth.module.css";
 import { PasswordField } from "../password-field";
 import { Shell } from "../shell";
 
+/** 读取账号的状态。用联合类型，避免出现“正在读取却又有错误”这样矛盾的组合。 */
 type Load = { status: "loading" } | { status: "error"; message: string } | { status: "done"; account: Account | null };
 type Outcome = { ok: boolean; message: string } | undefined;
 
 const messageOf = (err: unknown) => (err instanceof Error ? err.message : "请求失败，请稍后再试。");
 
+/** 账号页面：退出登录、修改密码、注销账号。 */
 export function AccountPanel() {
   const router = useRouter();
   const [load, setLoad] = useState<Load>({ status: "loading" });
@@ -57,6 +59,7 @@ export function AccountPanel() {
   );
 }
 
+/** 当前账号和退出登录按钮。 */
 function LogOut({ username, onDone }: { username: string; onDone: () => void }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
@@ -91,6 +94,7 @@ function LogOut({ username, onDone }: { username: string; onDone: () => void }) 
   );
 }
 
+/** 修改密码的表单。 */
 function ChangePassword() {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -132,6 +136,7 @@ function ChangePassword() {
   );
 }
 
+/** 注销账号：需要再次确认并输入密码。 */
 function DeleteAccount({ onDone }: { onDone: () => void }) {
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);

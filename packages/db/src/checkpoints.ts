@@ -2,14 +2,14 @@ import { PostgresSaver } from "@langchain/langgraph-checkpoint-postgres";
 import type pg from "pg";
 
 /**
- * Saves the agent's state after every step, in the tables `checkpoints`, `checkpoint_blobs` and
- * `checkpoint_writes`. Shares the pool with everything else.
+ * 每一步之后保存 Agent 的状态，存放在 `checkpoints`、`checkpoint_blobs` 和 `checkpoint_writes` 三张表中。
+ * 与其他功能共用连接池。
  */
 export function createCheckpointer(pool: pg.Pool): PostgresSaver {
   return new PostgresSaver(pool);
 }
 
-/** Creates the tables. Safe to run again; part of the migration. */
+/** 创建所需的表。可以重复执行；属于数据库迁移的一部分。 */
 export async function setupCheckpointer(pool: pg.Pool): Promise<void> {
   await createCheckpointer(pool).setup();
 }
@@ -17,8 +17,8 @@ export async function setupCheckpointer(pool: pg.Pool): Promise<void> {
 const TABLES = ["checkpoint_writes", "checkpoint_blobs", "checkpoints"] as const;
 
 /**
- * Deletes saved steps that can no longer be resumed: their question was answered, or the conversation is
- * gone. A thread id is "<conversation id>:<position>@<agent version>". Returns the number of threads removed.
+ * 删除不可能再恢复的步骤：问题已经有了回答，或者对话已被删除。thread id 的格式是 "<对话 id>:<第几轮>@<Agent
+ * 版本>"。返回删除的数量。
  */
 export async function removeStaleCheckpoints(pool: pg.Pool): Promise<number> {
   const stale = `
@@ -27,6 +27,7 @@ export async function removeStaleCheckpoints(pool: pg.Pool): Promise<number> {
       SELECT 1 FROM conversation_turns t
       WHERE t.answer IS NULL AND t.conversation_id::text || ':' || t.position = split_part(c.thread_id, '@', 1)
     )`;
+  // 事务必须使用同一个连接，所以从连接池中单独取出一个。
   const client = await pool.connect();
   try {
     await client.query("BEGIN");

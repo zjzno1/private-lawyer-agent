@@ -2,7 +2,7 @@ import { Jieba } from "@node-rs/jieba";
 import { dict } from "@node-rs/jieba/dict";
 import { createHash } from "node:crypto";
 
-/** Terms the general dictionary would split, or split differently depending on the context. */
+/** 通用词典会拆开的词，或者在不同上下文中拆法不一致的词。 */
 const LEGAL_TERMS = [
   ..."定金 订金 违约金 认购书 订购书 预约合同 本约合同 格式条款 免责条款 要约 要约邀请 承诺期限 缔约过失".split(" "),
   ..."表见代理 无权代理 无权处分 法定代表人 限制民事行为能力人 无民事行为能力人 法定代理人 重大误解 显失公平".split(" "),
@@ -14,27 +14,29 @@ const LEGAL_TERMS = [
   ..."标的物 主债务 强制性规定 公序良俗 恢复原状 减少价款 分期付款 试用买卖 检验期限 质量保证期".split(" "),
 ];
 
-/** Changes when the dictionary changes, because old index terms would no longer match new queries. */
+/** 词典改变时它也会变，因为旧索引中的词与新的查询对不上了。 */
 export const DICTIONARY_HASH = createHash("sha256").update(LEGAL_TERMS.join()).digest("hex").slice(0, 8);
 
 let jieba: Jieba | undefined;
 
-/** Loading the dictionary takes a noticeable moment, so it happens on first use. */
+/** 加载词典有明显的耗时，所以第一次使用时才加载。 */
 function getJieba(): Jieba {
   if (!jieba) {
     jieba = Jieba.withDict(dict);
+    // 每行的格式是“词 词频 词性”。词频设得很高，分词时就会优先保持整词。
     jieba.loadDict(Buffer.from(LEGAL_TERMS.map((term) => `${term} 100000 n`).join("\n")));
   }
   return jieba;
 }
 
 /**
- * Splits Chinese text into search terms. PostgreSQL only splits at spaces and punctuation, so without
- * this a whole Chinese clause would be one term. Long words also yield the shorter words inside them
- * ("连带责任保证" gives "连带", "责任", "保证", ...). Index and query must both use this function.
+ * 把中文拆成检索词。PostgreSQL 只按空格和标点拆分，没有这一步，一整句中文会变成一个词。
+ * 长词还会额外产生其中的短词（“连带责任保证”会得到“连带”“责任”“保证”等）。
+ * 建立索引和查询都必须使用这个函数。
  */
 export function tokenize(text: string): string[] {
   return getJieba()
     .cutForSearch(text.toLowerCase(), true)
+    // 去掉标点和空白，只保留含有文字或数字的词。
     .filter((term) => /[\p{L}\p{N}]/u.test(term));
 }

@@ -1,11 +1,13 @@
 import type { StoredRun } from "@pla/db";
 import type { NodeName, RunOutcome } from "@pla/shared";
 
+/** 生成报告所需的字段。 */
 export type RunRow = Pick<
   StoredRun,
   "createdAt" | "agentVersion" | "outcome" | "errorCode" | "latencyMs" | "inputTokens" | "cachedInputTokens" | "costUsd" | "spans"
 >;
 
+/** 一组数值的分布。 */
 export interface Spread {
   count: number;
   p50: number;
@@ -15,16 +17,16 @@ export interface Spread {
 
 export interface OutcomeRow extends Spread {
   outcome: RunOutcome;
-  /** Average over the priced runs. */
+  /** 有价格的运行的平均费用。 */
   avgCostUsd: number | null;
 }
 
 export interface NodeRow extends Spread {
   name: NodeName;
   llmCalls: number;
-  /** Calls without a price count as zero. */
+  /** 没有价格的调用按 0 计算。 */
   costUsd: number;
-  /** Part of the cost of all nodes, so the shares add up to one. */
+  /** 占全部节点费用的比例，所以各节点相加为 1。 */
   costShare: number;
   failed: number;
 }
@@ -34,7 +36,7 @@ export interface VersionRow {
   runs: number;
   first: Date;
   last: Date;
-  /** Runs without an answer: errors and cancellations. */
+  /** 没有得到回答的运行：出错或被取消。 */
   unanswered: number;
   avgCostUsd: number | null;
   p50LatencyMs: number;
@@ -44,30 +46,31 @@ export interface RunsSummary {
   runs: number;
   first: Date | null;
   last: Date | null;
-  /** Latency and cost per way a run ended; answers of different kinds take very different paths. */
+  /** 按结束方式统计延迟和费用；不同类型的回答经过的步骤差别很大。 */
   outcomes: OutcomeRow[];
   errors: Record<string, number>;
   costUsd: number;
-  /** Runs with a model that is missing from the price table; left out of the cost. */
+  /** 使用了价格表中没有的模型的运行，不计入费用。 */
   unpriced: number;
-  /** Cached prompt tokens out of all prompt tokens. */
+  /** 命中缓存的输入 token 占全部输入 token 的比例。 */
   cacheHitRate: number;
   llmCalls: number;
-  /** HTTP attempts beyond the first, over all calls. */
+  /** 所有调用中，除第一次之外的 HTTP 请求次数。 */
   retries: number;
-  /** Calls whose output was cut off. */
+  /** 输出被截断的调用次数。 */
   truncated: number;
   failedCalls: number;
   nodes: NodeRow[];
   versions: VersionRow[];
 }
 
-/** Nearest-rank percentile of numbers sorted in ascending order. */
+/** 最近秩百分位数，输入必须已按升序排列。 */
 export function percentile(sorted: readonly number[], p: number): number {
   if (sorted.length === 0) return 0;
   return sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(p * sorted.length) - 1))]!;
 }
 
+/** 计算数量、p50、p95 和最大值。 */
 function spread(values: number[]): Spread {
   const sorted = [...values].sort((a, b) => a - b);
   return { count: sorted.length, p50: percentile(sorted, 0.5), p95: percentile(sorted, 0.95), max: sorted.at(-1) ?? 0 };
@@ -75,8 +78,10 @@ function spread(values: number[]): Spread {
 
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 const average = (values: number[]): number | null => (values.length ? sum(values) / values.length : null);
+// 只取有价格的运行的费用。
 const priced = (runs: readonly RunRow[]) => runs.flatMap((r) => (r.costUsd === null ? [] : [r.costUsd]));
 
+/** 按 key 分组，保持原有顺序。 */
 function groupBy<T, K>(items: readonly T[], key: (item: T) => K): Map<K, T[]> {
   const groups = new Map<K, T[]>();
   for (const item of items) {
@@ -89,7 +94,7 @@ function groupBy<T, K>(items: readonly T[], key: (item: T) => K): Map<K, T[]> {
 const OUTCOME_ORDER: RunOutcome[] = ["research", "clarification", "notice", "error", "aborted"];
 const NODE_ORDER: NodeName[] = ["understand", "search", "analyze", "verify"];
 
-/** `runs` oldest first, as the store lists them. */
+/** `runs` 按时间从早到晚排列，与存储接口返回的顺序一致。 */
 export function summarizeRuns(runs: readonly RunRow[]): RunsSummary {
   const costUsd = sum(priced(runs));
   const calls = runs.flatMap((r) => r.spans.flatMap((s) => s.calls));
@@ -106,7 +111,7 @@ export function summarizeRuns(runs: readonly RunRow[]): RunsSummary {
     runs.flatMap((r) => r.spans),
     (s) => s.name,
   );
-  // Not `costUsd`: that leaves out runs without a price, while the nodes include their priced calls.
+  // 不使用 `costUsd`：它排除了没有价格的运行，而节点统计包含其中有价格的调用。
   const nodeTotal = sum(calls.map((c) => c.costUsd ?? 0));
   const nodes = NODE_ORDER.flatMap((name) => {
     const group = byNode.get(name);
@@ -156,17 +161,20 @@ export function summarizeRuns(runs: readonly RunRow[]): RunsSummary {
   };
 }
 
+// 以下是格式化函数：秒、美分、百分比和时间。
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)}s`;
 const cents = (usd: number | null) => (usd === null ? "-" : `${(usd * 100).toFixed(3)}¢`);
 const percent = (x: number) => `${(x * 100).toFixed(1)}%`;
 const minute = (d: Date) => d.toISOString().slice(0, 16).replace("T", " ");
 
+/** 把数据排成对齐的文本表格，第一列左对齐，其余右对齐。 */
 function table(header: string[], rows: string[][]): string {
   const widths = header.map((h, i) => Math.max(h.length, ...rows.map((r) => r[i]!.length)));
   const line = (cells: string[]) => cells.map((c, i) => (i === 0 ? c.padEnd(widths[i]!) : c.padStart(widths[i]!))).join("  ");
   return [line(header), ...rows.map(line)].join("\n");
 }
 
+/** 把汇总结果格式化为终端中显示的文本报告。 */
 export function formatRunsReport(s: RunsSummary): string {
   if (s.runs === 0) return "No runs in this period.";
   const errors = Object.entries(s.errors)

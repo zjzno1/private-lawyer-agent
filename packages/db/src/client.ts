@@ -6,11 +6,12 @@ import * as schema from "./schema";
 
 export type Database = NodePgDatabase<typeof schema>;
 
+/** 在连接池之上创建 Drizzle 客户端。 */
 export function createDatabase(pool: pg.Pool): Database {
   return drizzle(pool, { schema });
 }
 
-/** Applies pending migrations. Safe to run repeatedly. */
+/** 执行尚未应用的迁移。可以重复执行。 */
 export async function migrateDatabase(db: Database): Promise<void> {
   await migrate(db, { migrationsFolder: fileURLToPath(new URL("../migrations", import.meta.url)) });
 }

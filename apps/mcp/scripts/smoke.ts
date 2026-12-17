@@ -1,6 +1,6 @@
 /**
- * Starts the server over stdio the way an MCP host does, lists the tools and calls each once against the
- * real database and embedding service: pnpm --filter @pla/mcp smoke
+ * 像 MCP 宿主程序那样通过 stdio 启动服务，列出工具，并用真实的数据库和向量服务把每个工具调用一次：pnpm
+ * --filter @pla/mcp smoke
  */
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";

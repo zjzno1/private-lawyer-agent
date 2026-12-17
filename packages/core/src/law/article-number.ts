@@ -1,3 +1,4 @@
+// 中文数字与阿拉伯数字互转，用于处理“第五百八十五条”这样的条文编号。
 const DIGITS = "零一二三四五六七八九";
 const UNITS = [
   [1000, "千"],
@@ -5,12 +6,13 @@ const UNITS = [
   [10, "十"],
 ] as const;
 
-/** Formats 1-9999 the way statutes print it: 10 is "十" (not "一十"), 105 is "一百零五", 110 is "一百一十". */
+/** 把 1-9999 转成法条中的写法：10 写作“十”（不是“一十”），105 写作“一百零五”，110 写作“一百一十”。 */
 export function formatChineseNumber(value: number): string {
   if (!Number.isInteger(value) || value < 1 || value > 9999) throw new RangeError(`Unsupported number: ${value}`);
   let rest = value;
   let out = "";
   let gap = false;
+  // 从高位到低位逐位处理。gap 记录中间是否跳过了 0，下一个非零位前面要补“零”。
   for (const [unit, char] of UNITS) {
     const digit = Math.floor(rest / unit);
     rest %= unit;
@@ -25,10 +27,11 @@ export function formatChineseNumber(value: number): string {
   return value < 20 ? out.replace(/^一十/, "十") : out;
 }
 
-/** Returns null unless `text` is exactly the canonical form of a number from 1 to 9999. */
+/** 只有当 `text` 正好是 1 到 9999 的规范写法时才返回数字，否则返回 null。 */
 export function parseChineseNumber(text: string): number | null {
   let total = 0;
   let digit = 0;
+  // 遇到数字先记下，遇到单位就相乘并累加。单独的“十”前面没有数字，按 1 处理。
   for (const char of text) {
     const unit = UNITS.find(([, c]) => c === char)?.[0];
     if (unit) {
@@ -41,15 +44,16 @@ export function parseChineseNumber(text: string): number | null {
     }
   }
   total += digit;
-  // Formatting it back rejects malformed input such as "一二" or "百五" without a grammar for each case.
+  // 再转回中文比较一次，就能排除“一二”“百五”这类错误写法，不用逐一编写语法规则。
   return total >= 1 && total <= 9999 && formatChineseNumber(total) === text ? total : null;
 }
 
+/** 585 → “第五百八十五条”。 */
 export function formatArticleLabel(number: number): string {
   return `第${formatChineseNumber(number)}条`;
 }
 
-/** Accepts "第五百八十五条" and "第585条". Inserted articles ("第十条之一") are not supported and give null. */
+/** 接受“第五百八十五条”和“第585条”。不支持插入条文（“第十条之一”），返回 null。 */
 export function parseArticleLabel(label: string): number | null {
   const body = /^第(.+)条$/.exec(label.trim())?.[1];
   if (!body) return null;

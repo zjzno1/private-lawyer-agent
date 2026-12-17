@@ -12,10 +12,10 @@ import { Icon } from "./icons";
 import styles from "./shell.module.css";
 import { ThemeToggle } from "./theme-toggle";
 
-/** What the sidebar does on the chat page, where it acts on the open conversation instead of leading to it. */
+/** 侧边栏在聊天页面上的行为：直接操作当前打开的对话，而不是跳转过去。 */
 interface ChatActions {
   currentId: string | undefined;
-  /** The list is loaded again when this changes: a question was asked or answered. */
+  /** 这个值改变时会重新读取列表：提出了问题，或者得到了回答。 */
   revision: string;
   onOpen: (id: string) => void;
   onNew: () => void;
@@ -28,10 +28,10 @@ interface Props {
   children: ReactNode;
 }
 
-/** Matches the breakpoint in shell.module.css. */
+/** 与 shell.module.css 中的断点一致。 */
 const WIDE = "(min-width: 48rem)";
 
-/** Every page: the sidebar (a drawer on narrow screens) beside the page. */
+/** 所有页面共用的布局：侧边栏（窄屏上是抽屉）和页面内容。 */
 export function Shell({ current, chat, children }: Props) {
   const [data, setData] = useState<ConversationList>();
   const [failed, setFailed] = useState(false);
@@ -40,6 +40,7 @@ export function Shell({ current, chat, children }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const revision = chat?.revision;
 
+  // 读取历史对话；attempt 改变（点击重新加载）或 revision 改变时重新读取。
   useEffect(() => {
     const controller = new AbortController();
     listConversations(controller.signal)
@@ -55,18 +56,20 @@ export function Shell({ current, chat, children }: Props) {
 
   const close = useCallback(() => dialogRef.current?.close(), []);
 
+  /** 删除对话，并直接从本地列表中移除，不必重新读取。 */
   async function remove(id: string) {
     await deleteConversation(id);
     setData((d) => d && { ...d, conversations: d.conversations.filter((c) => c.id !== id) });
     chat?.onDeleted(id);
   }
 
+  // 固定的侧边栏和抽屉使用同样的内容，只是隐藏的方式不同。
   const sidebar = (onHide: () => void, hideLabel: string) => (
     <Sidebar
       current={current}
       onHide={onHide}
       hideLabel={hideLabel}
-      // Both do nothing to an open drawer when the sidebar is fixed.
+      // 侧边栏固定显示时，close 对没有打开的抽屉不起作用。
       onNew={
         chat &&
         (() => {
@@ -98,14 +101,14 @@ export function Shell({ current, chat, children }: Props) {
     <div className={styles.shell}>
       <div className={styles.sidebar}>{sidebar(() => setCollapsed(true), "收起侧边栏")}</div>
 
-      {/* A modal dialog keeps the focus inside, closes on Escape and returns the focus to the button. */}
+      {/* 模态对话框会把焦点限制在内部，按 Escape 关闭，并把焦点还给按钮。 */}
       <dialog
         ref={dialogRef}
         className={styles.drawer}
         aria-label="侧边栏"
         onClose={() => setDrawer(false)}
         onClick={(e) => {
-          // The content fills the dialog, so only a click on the backdrop has the dialog as its target.
+          // 内容填满了对话框，所以只有点击背景时，事件目标才是对话框本身。
           if (e.target === e.currentTarget) close();
         }}
       >
@@ -136,6 +139,7 @@ export function Shell({ current, chat, children }: Props) {
   );
 }
 
+/** “开启新对话”：在聊天页面上是按钮，在其他页面上是链接。 */
 function NewChat({ onNew, className, compact = false }: { onNew: (() => void) | undefined; className: string | undefined; compact?: boolean }) {
   const label = "开启新对话";
   const content = (
@@ -164,6 +168,7 @@ interface SidebarProps {
   history: (query: string) => ReactNode;
 }
 
+/** 侧边栏的内容：品牌、搜索、新对话、查法条、历史对话和底部状态。 */
 function Sidebar({ current, onHide, hideLabel, onNew, history }: SidebarProps) {
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState("");
@@ -214,7 +219,7 @@ function Sidebar({ current, onHide, hideLabel, onNew, history }: SidebarProps) {
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
             if (e.key !== "Escape") return;
-            // In the drawer, Escape would close the whole dialog too.
+            // 在抽屉中，Escape 还会关闭整个对话框，所以要阻止。
             e.preventDefault();
             e.stopPropagation();
             stopSearching();

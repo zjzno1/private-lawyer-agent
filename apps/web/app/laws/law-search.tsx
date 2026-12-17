@@ -16,18 +16,20 @@ type State =
   | { status: "done"; result: LawSearchResult; query: string }
   | { status: "error"; message: string };
 
-/** The search lives in the address, so a result can be bookmarked, shared and reached with "back". */
+/** 检索条件保存在地址栏中，所以结果可以收藏、分享，也能用“后退”返回。 */
 function readAddress(): { q: string; asOf: string } {
   const params = new URLSearchParams(window.location.search);
   return { q: params.get("q") ?? "", asOf: params.get("asOf") ?? "" };
 }
 
+/** 查法条页面。 */
 export function LawSearch() {
   const [q, setQ] = useState("");
   const [asOf, setAsOf] = useState("");
   const [state, setState] = useState<State>({ status: "idle" });
   const controller = useRef<AbortController | null>(null);
 
+  /** 执行检索，并取消上一次还没完成的检索。push 为 true 时，在浏览器历史中新增一条记录。 */
   async function run(query: string, day: string, push: boolean) {
     const text = query.trim();
     if (!text) return;
@@ -48,6 +50,7 @@ export function LawSearch() {
     }
   }
 
+  // 打开页面时，以及点击浏览器的前进、后退时，按照地址栏中的条件检索。
   useEffect(() => {
     const load = () => {
       const saved = readAddress();
@@ -64,6 +67,7 @@ export function LawSearch() {
     };
   }, []);
 
+  /** 点击示例：填入输入框并立即检索。 */
   function pick(text: string) {
     setQ(text);
     void run(text, asOf, true);
@@ -121,7 +125,7 @@ export function LawSearch() {
   );
 }
 
-/** Keeps the place of the results, so the page does not jump when they arrive. */
+/** 为结果预留位置，这样结果到达时页面不会跳动。 */
 function Skeleton() {
   return (
     <div className={styles.skeleton} aria-hidden="true">
@@ -136,6 +140,7 @@ function Skeleton() {
   );
 }
 
+/** 还没有检索时显示的示例。 */
 function Suggestions({ onPick }: { onPick: (text: string) => void }) {
   return (
     <div className={styles.empty}>
@@ -153,6 +158,7 @@ function Suggestions({ onPick }: { onPick: (text: string) => void }) {
   );
 }
 
+/** 检索结果，或者没有结果时的提示。 */
 function Results({ result, query, onPick }: { result: LawSearchResult; query: string; onPick: (text: string) => void }) {
   if (result.articles.length === 0) {
     return (
@@ -185,13 +191,14 @@ function Results({ result, query, onPick }: { result: LawSearchResult; query: st
   );
 }
 
+/** 一条条文的卡片。 */
 function ArticleCard({ article }: { article: LawArticle }) {
   return (
     <li className={styles.card}>
       <div className={styles.cardHead}>
         <h2 className={styles.cardTitle}>
           {article.label}
-          {/* Text as well as colour, so the status does not rely on colour alone. */}
+          {/* 除了颜色还有文字，不只依赖颜色来表示状态。 */}
           {!article.inForce && <span className={styles.repealed}>当日不适用</span>}
         </h2>
         <CopyButton text={() => `${article.label}\n${article.text}`} label={`复制${article.label}`} />

@@ -4,6 +4,7 @@ import { splitAtQuote } from "../lib/highlight";
 import styles from "./chat.module.css";
 import { Icon } from "./icons";
 
+/** 按回答的类型选择展示方式。 */
 export function Answer({ answer, messageId }: { answer: AnswerData; messageId: string }) {
   switch (answer.kind) {
     case "notice":
@@ -25,9 +26,10 @@ export function Answer({ answer, messageId }: { answer: AnswerData; messageId: s
   }
 }
 
+/** 法律分析：依次是结论、分析要点和引文、建议、注意事项。 */
 function Research({ answer, messageId }: { answer: ResearchAnswer; messageId: string }) {
   const sources = new Map(answer.sources.map((s) => [s.id, s]));
-  // The side panel leads to the first citation of each source.
+  // 侧边面板会跳转到每条来源第一次被引用的地方。
   const first = new Map<string, CitationData>();
   for (const citation of answer.points.flatMap((p) => p.citations)) {
     if (!first.has(citation.sourceId)) first.set(citation.sourceId, citation);
@@ -66,6 +68,7 @@ function Research({ answer, messageId }: { answer: ResearchAnswer; messageId: st
   );
 }
 
+/** 带标题的列表；没有内容时整块不显示。 */
 function TextList({ title, items }: { title: string; items: string[] }) {
   if (items.length === 0) return null;
   return (
@@ -80,7 +83,7 @@ function TextList({ title, items }: { title: string; items: string[] }) {
   );
 }
 
-/** The quote is always visible; opening it shows the whole article, so the context can be checked. */
+/** 引文始终可见；展开后显示整条条文，方便核对上下文。 */
 function Citation({ id, citation, source }: { id: string | undefined; citation: CitationData; source: Source }) {
   const parts = splitAtQuote(source.text, citation.quote);
   return (
@@ -94,7 +97,7 @@ function Citation({ id, citation, source }: { id: string | undefined; citation: 
       <div className={styles.source}>
         <p className={styles.sourceMeta}>
           {source.lawTitle}（{source.documentNumber}）
-          {/* Some interpretations are not divided into chapters. */}
+          {/* 有些司法解释不分章节。 */}
           {source.path.length > 0 && (
             <>
               <br />

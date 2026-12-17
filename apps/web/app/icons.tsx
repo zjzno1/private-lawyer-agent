@@ -1,4 +1,4 @@
-/** Line icons in the style of Lucide (ISC licence). Decorative: the control around an icon carries the name. */
+/** Lucide 风格的线条图标（ISC 许可证）。仅作装饰，名称由图标所在的控件提供。 */
 const PATHS = {
   scale: "M12 3v18M7 21h10M5 7h14M5 7l-3 7a3.5 3.5 0 0 0 6 0zM19 7l-3 7a3.5 3.5 0 0 0 6 0z",
   book: "M12 7v14M3 18V4h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5v14h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z",
@@ -19,6 +19,7 @@ const PATHS = {
   search: "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3",
 } as const;
 
+/** 绘制一个图标，颜色跟随文字。 */
 export function Icon({ name, size = 16, className }: { name: keyof typeof PATHS; size?: number; className?: string | undefined }) {
   return (
     <svg

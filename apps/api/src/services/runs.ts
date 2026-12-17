@@ -2,35 +2,30 @@ import type { ChatEvent } from "@pla/shared";
 import { randomUUID } from "node:crypto";
 
 /**
- * Answers that run apart from the connection that asked for them.
- *
- * Without this, a dropped connection (a train tunnel, a phone that went to sleep) cancelled the answer and the
- * money spent so far was lost. Now the answer goes on in the background and its events are kept, numbered, so
- * that a client can come back and ask for everything after the last number it saw.
- *
- * Kept in this process's memory: one API process is enough for this service, and an answer lasts minutes.
- * With several processes, a reconnect would have to reach the same one (sticky sessions), or the events
- * would have to go through a shared log such as Redis Streams.
+ * 让回答脱离发起它的连接独立运行。
+ * 如果没有它，连接一断开（火车进隧道、手机休眠），回答就被取消，已经花的钱也白费了。现在回答在后台继续，
+ * 事件按编号保存，客户端可以回来，取得它最后看到的编号之后的全部内容。
+ * 保存在本进程的内存中：这个服务一个 API 进程就够了，而且一次回答只有几分钟。如果有多个进程，
+ * 重新连接时必须到达同一个进程（粘性会话），或者让事件经过 Redis Streams 之类的共享日志。
  */
 export interface RunEvent {
-  /** 1 for the first event of a run. */
+  /** 一次运行的第一个事件编号为 1。 */
   seq: number;
   event: ChatEvent;
 }
 
 export interface RunRegistryOptions {
   /**
-   * How long an answer for a visitor goes on with nobody listening, waiting for a reconnect, before it is
-   * cancelled. Visitors who leave rarely come back, and every minute costs money. Answers for an account go
-   * on until they end: the answer is stored and is there when the user comes back.
+   * 没有人监听时，访客的回答还会继续多久，等待重新连接，之后就会取消。离开的访客很少回来，而每一分钟都要花钱。
+   * 登录用户的回答会一直进行到结束：回答会保存下来，用户回来就能看到。
    */
   graceMs?: number;
-  /** How long the events of a finished run stay, for a client that reconnects just after the end. */
+  /** 运行结束后事件保留多久，供刚好在结束后重新连接的客户端使用。 */
   keepFinishedMs?: number;
 }
 
 export interface RunRegistry {
-  /** Starts consuming `produce` at once. `onEnd` is called once when the run ends, however it ends. */
+  /** 立即开始消费 `produce`。无论以什么方式结束，`onEnd` 都只调用一次。 */
   start(
     owner: string,
     keepAlive: boolean,
@@ -38,19 +33,20 @@ export interface RunRegistry {
     onEnd?: () => void,
   ): string;
   /**
-   * The events after `after`, then new ones as they arrive, until the run ends or `signal` aborts. Undefined
-   * for an unknown run or one of somebody else.
+   * 先返回编号在 `after` 之后的事件，再实时返回新事件，直到运行结束或 `signal` 中止。
+   * 运行不存在或属于别人时返回 undefined。
    */
   follow(owner: string, runId: string, after: number, signal: AbortSignal): AsyncIterable<RunEvent> | undefined;
   exists(owner: string, runId: string): boolean;
-  /** The latest run of this conversation that is still kept, e.g. after a reload. */
+  /** 该对话仍保留着的最近一次运行，例如刷新页面之后查询。 */
   active(owner: string, conversationId: string): string | undefined;
-  /** Returns false for an unknown run or one of somebody else. */
+  /** 运行不存在或属于别人时返回 false。 */
   cancel(owner: string, runId: string): boolean;
-  /** Runs not yet finished. */
+  /** 尚未结束的运行数量。 */
   running(): number;
 }
 
+/** 一次运行的内部状态。events 保存全部事件，waiting 是正在等待新事件的监听者。 */
 interface Run {
   id: string;
   owner: string;
@@ -65,23 +61,28 @@ interface Run {
   grace?: ReturnType<typeof setTimeout>;
 }
 
+/** 创建运行登记表。 */
 export function createRunRegistry({ graceMs = 30_000, keepFinishedMs = 5 * 60_000 }: RunRegistryOptions = {}): RunRegistry {
   const runs = new Map<string, Run>();
 
+  // 唤醒所有等待者，让它们检查有没有新事件。
   const wake = (run: Run) => {
     for (const resolve of run.waiting) resolve();
     run.waiting.clear();
   };
+  // 有人重新连接，或运行已结束：不再需要倒计时取消。
   const stopGrace = (run: Run) => {
     clearTimeout(run.grace);
     run.grace = undefined;
   };
 
+  /** 取出运行，并检查是否属于该用户。 */
   function owned(owner: string, runId: string): Run | undefined {
     const run = runs.get(runId);
     return run?.owner === owner ? run : undefined;
   }
 
+  /** 跟随一次运行：先补发错过的事件，再等待新事件。多个监听者互不影响，各自记录进度。 */
   async function* follow(run: Run, after: number, signal: AbortSignal): AsyncGenerator<RunEvent> {
     run.listeners++;
     stopGrace(run);
@@ -94,12 +95,14 @@ export function createRunRegistry({ graceMs = 30_000, keepFinishedMs = 5 * 60_00
           next++;
           yield { seq: next, event: run.events[next - 1]! };
         }
+        // 已经发完现有事件，并且不会再有新的。
         if (run.finished || signal.aborted) return;
         await new Promise<void>((resolve) => run.waiting.add(resolve));
       }
     } finally {
       signal.removeEventListener("abort", stop);
       run.listeners--;
+      // 最后一个监听者离开：访客的运行开始倒计时，到时间仍没有人回来就取消。
       if (run.listeners === 0 && !run.finished && !run.keepAlive) {
         run.grace = setTimeout(() => run.controller.abort(), graceMs);
         run.grace.unref?.();
@@ -121,6 +124,7 @@ export function createRunRegistry({ graceMs = 30_000, keepFinishedMs = 5 * 60_00
         waiting: new Set(),
       };
       runs.set(run.id, run);
+      // 不等待它：运行在后台进行，start 立即返回 id。
       void (async () => {
         try {
           for await (const event of produce(run.controller.signal)) {
@@ -129,7 +133,7 @@ export function createRunRegistry({ graceMs = 30_000, keepFinishedMs = 5 * 60_00
             wake(run);
           }
         } catch (err) {
-          // The chat service reports failures as events; this is only a safety net.
+          // 聊天服务以事件的形式报告失败；这里只是最后一道保险。
           console.error("[runs] run failed:", err instanceof Error ? err.name : typeof err);
         } finally {
           run.finished = true;

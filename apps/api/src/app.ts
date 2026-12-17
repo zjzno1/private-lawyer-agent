@@ -15,6 +15,7 @@ import { describeError } from "./services/log";
 import type { ReadinessProbes } from "./services/readiness";
 import { createRunRegistry, type RunRegistry } from "./services/runs";
 
+/** 应用的全部依赖，由 server.ts 组装后传入。 */
 export interface AppDeps {
   probes: ReadinessProbes;
   corsOrigins: string[];
@@ -24,23 +25,21 @@ export interface AppDeps {
   laws: LawService;
   rateLimiter: RateLimiter;
   chatOptions?: ChatRoutesOptions;
-  /** Without it there are no accounts, only visitor tokens. */
+  /** 不提供时没有账号功能，只有访客令牌。 */
   auth?: { service: AuthService; cookie: SessionCookie };
-  /** Created here if not given. */
+  /** 不提供时在这里创建。 */
   runs?: RunRegistry;
 }
 
-/**
- * Builds the HTTP app from injected dependencies. Kept free of process-level side effects
- * (no env reads, no DB connections) so tests can create it with fakes.
- */
+/** 用传入的依赖组装 HTTP 应用。这里没有进程级的副作用（不读环境变量、不连数据库），测试时可以传入假的依赖。 */
 export function createApp(deps: AppDeps): Hono<OwnerEnv> {
   const app = new Hono<OwnerEnv>();
   const cookie = deps.auth?.cookie ?? { secure: true, days: 30 };
   const runs = deps.runs ?? createRunRegistry({ graceMs: deps.chatOptions?.reconnectGraceMs });
 
-  // Credentials: the session cookie has to travel when the web app is on another origin of the same site.
+  // 允许携带凭据：网页和 API 同站但不同源时，会话 cookie 也要能够传送。
   app.use("*", cors({ origin: deps.corsOrigins, credentials: true }));
+  // 先检查请求来源，再识别用户身份。中间件按注册顺序执行。
   app.use("/api/*", checkOrigin(deps.corsOrigins));
   app.use("/api/*", identify(deps.auth?.service, cookie));
 
@@ -50,6 +49,7 @@ export function createApp(deps: AppDeps): Hono<OwnerEnv> {
   app.route("/api/v1/laws", lawRoutes(deps.laws, deps.chatOptions?.clientIpHeader));
   if (deps.auth) app.route("/api/v1/auth", authRoutes(deps.auth.service, cookie, deps.chatOptions?.clientIpHeader));
 
+  // 统一的 404 和 500 响应；内部错误的细节只写进日志，不返回给客户端。
   app.notFound((c) => c.json({ error: { code: "not_found", message: "Route not found" } }, 404));
   app.onError((err, c) => {
     console.error("[api] unhandled error:", describeError(err));

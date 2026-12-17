@@ -6,13 +6,13 @@ import { useEffect, useState } from "react";
 import { getAccount } from "../lib/auth-client";
 import styles from "./shell.module.css";
 
-/** "登录", or the account's name linking to its settings. Nothing until known, so it does not flicker. */
+/** 显示“登录”，或者指向账号设置的用户名。状态未知时什么都不显示，避免闪烁。 */
 export function AccountLink() {
   const [account, setAccount] = useState<Account | null | undefined>(undefined);
 
   useEffect(() => {
     const controller = new AbortController();
-    // If the API is down the status badge says so; offering to log in is still right.
+    // 如果 API 无法访问，状态标记会说明；这里仍然显示登录入口。
     getAccount(controller.signal).then(setAccount, () => {
       if (!controller.signal.aborted) setAccount(null);
     });

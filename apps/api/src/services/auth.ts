@@ -7,31 +7,32 @@ const DAY = 24 * 60 * 60 * 1000;
 const HOUR = 60 * 60 * 1000;
 
 export interface AuthLimits {
-  /** Logins, sign-ups and password checks from one address per hour. */
+  /** 每个地址每小时的登录、注册和密码校验次数。 */
   perAddressPerHour: number;
-  /** Login attempts for one name per hour, from any address: stops guessing spread over many addresses. */
+  /** 每个用户名每小时的登录次数，不区分地址：防止利用大量地址分散猜密码。 */
   perUsernamePerHour: number;
 }
 
 export interface AuthOptions {
-  /** A session ends after this many days without use. */
+  /** 连续这么多天不使用，会话就会失效。 */
   sessionDays?: number;
   limits?: AuthLimits;
   params?: ScryptParams;
   clock?: () => number;
 }
 
-/** The logged-in account behind a request. */
+/** 请求背后的已登录账号。 */
 export interface Session {
   userId: string;
   username: string;
-  /** Owner key of the account's conversations. */
+  /** 该账号对话的归属键。 */
   owner: string;
   tokenHash: string;
-  /** Set when the session was extended: the cookie must be sent again with the new lifetime. */
+  /** 会话被延长时才有值：需要以新的有效期重新发送 cookie。 */
   renewedUntil?: Date;
 }
 
+// 可预期的失败用返回值表示，而不是抛出异常，调用方必须处理。
 export type AuthResult<T> = { ok: true; value: T } | { ok: false; status: 400 | 401 | 403 | 409 | 429; error: ApiError; retryAfterSeconds?: number };
 export interface LoggedIn extends LoginResult {
   token: string;
@@ -41,21 +42,23 @@ export interface LoggedIn extends LoginResult {
 export interface AuthService {
   register(username: string, password: string, address: string, visitorOwner?: string): Promise<AuthResult<LoggedIn>>;
   login(username: string, password: string, address: string, visitorOwner?: string): Promise<AuthResult<LoggedIn>>;
-  /** The session for a cookie token, or undefined if it is unknown or expired. */
+  /** cookie 令牌对应的会话；未知或过期时返回 undefined。 */
   session(token: string): Promise<Session | undefined>;
   logout(session: Session): Promise<void>;
-  /** Also logs out every other browser: whoever knew the old password may be logged in somewhere. */
+  /** 同时让其他所有浏览器退出登录：知道旧密码的人可能正在某处登录着。 */
   changePassword(session: Session, current: string, next: string, address: string): Promise<AuthResult<void>>;
   deleteAccount(session: Session, password: string, address: string): Promise<AuthResult<void>>;
   removeExpired(): Promise<number>;
 }
 
 const DEFAULT_LIMITS: AuthLimits = { perAddressPerHour: 30, perUsernamePerHour: 10 };
-/** The same message whether the name or the password is wrong, so a guesser does not learn which names exist. */
+/** 用户名错误和密码错误使用同样的提示，猜密码的人就无法得知哪些用户名存在。 */
 const WRONG: ApiError = { code: "unauthorized", message: "用户名或密码不正确。" };
 
+// 数据库只保存令牌的哈希。令牌本身足够随机，用 SHA-256 就可以了。
 export const hashToken = (token: string): string => createHash("sha256").update(token).digest("hex");
 
+/** 账号服务：注册、登录、会话和密码管理。 */
 export function createAuthService(
   accounts: AccountStore,
   conversations: Pick<ConversationStore, "transfer">,
@@ -64,7 +67,7 @@ export function createAuthService(
 ): AuthService {
   const lifetime = sessionDays * DAY;
 
-  /** Counts the attempt; a rejected attempt is not counted. */
+  /** 对本次尝试计数；被拒绝的尝试不计数。 */
   async function throttle(address: string, username?: string): Promise<AuthResult<void>> {
     const now = clock();
     const hour = new Date(Math.floor(now / HOUR) * HOUR);
@@ -78,17 +81,18 @@ export function createAuthService(
     return { ok: false, status: 429, retryAfterSeconds, error: { code: "rate_limited", message: `尝试次数过多，请 ${minutes} 分钟后再试。` } };
   }
 
+  /** 创建会话：生成随机令牌，保存它的哈希，把令牌交给浏览器。 */
   async function startSession(user: { id: string; username: string }, visitorOwner?: string): Promise<LoggedIn> {
     const token = randomBytes(32).toString("base64url");
     const expiresAt = new Date(clock() + lifetime);
     await accounts.createSession(hashToken(token), user.id, expiresAt);
-    // What this browser asked before logging in is the user's own, so it goes with them into the account.
+    // 这个浏览器在登录之前的提问属于用户本人，所以一起转移到账号下。
     const claimedConversations = visitorOwner ? await conversations.transfer(visitorOwner, accountOwner(user.id)) : 0;
     const account: Account = { username: user.username };
     return { token, expiresAt, account, claimedConversations };
   }
 
-  /** Checks the password of a logged-in user, upgrading the hash if it is old. */
+  /** 校验已登录用户的密码；如果哈希使用的是旧参数，就顺便升级。 */
   async function checkPassword(userId: string, password: string): Promise<boolean> {
     const user = await accounts.getUser(userId);
     if (!user) return false;
@@ -111,6 +115,7 @@ export function createAuthService(
       if (!allowed.ok) return allowed;
       const user = await accounts.findUser(username);
       if (!user) {
+        // 用户不存在时也花费同样的时间，不让响应时间泄露这一点。
         await verifyDummy(password);
         return { ok: false, status: 401, error: WRONG };
       }
@@ -125,7 +130,7 @@ export function createAuthService(
       const found = await accounts.findSession(tokenHash);
       if (!found) return undefined;
       const session: Session = { userId: found.userId, username: found.username, owner: accountOwner(found.userId), tokenHash };
-      // Extended at most about once a day instead of on every request, which would be a write per request.
+      // 最多大约每天延长一次，而不是每个请求都延长，否则每个请求都要写一次数据库。
       if (found.expiresAt.getTime() - clock() < lifetime - DAY) {
         session.renewedUntil = new Date(clock() + lifetime);
         await accounts.extendSession(tokenHash, session.renewedUntil);
@@ -135,6 +140,7 @@ export function createAuthService(
 
     logout: (session) => accounts.deleteSession(session.tokenHash),
 
+    // 修改密码和注销账号都要再次输入密码，防止有人在未锁屏的电脑上操作。
     async changePassword(session, current, next, address) {
       const allowed = await throttle(address, session.username);
       if (!allowed.ok) return allowed;
