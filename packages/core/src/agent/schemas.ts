@@ -10,7 +10,8 @@ const research = z.object({
   route: z.literal("research"),
   /** The user's latest question as a self-contained question. */
   question: z.string().min(1).max(1_000),
-  queries: z.array(z.string().min(1).max(100)).min(1).max(4),
+  // Up to six: the angles of the question plus one per legal term it names.
+  queries: z.array(z.string().min(1).max(100)).min(1).max(6),
   contractDate: StatedDate,
   eventDate: StatedDate,
 });

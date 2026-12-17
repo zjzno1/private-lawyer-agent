@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { AgentTimeoutError, createAgent, RunTrace, type AgentOptions } from "../src/agent/index";
 import { FakeProvider, LLMError, type FakeReply } from "../src/llm/index";
 import type { Evidence, Retriever, SearchRequest } from "../src/retrieval/index";
+import { UnderstandingSchema } from "../src/agent/schemas";
 
 const TEXT = "定金的数额由当事人约定；但是，不得超过主合同标的额的百分之二十。";
 const article = (number: number, text = TEXT, overrides: Partial<Evidence> = {}): Evidence => ({
@@ -78,9 +79,9 @@ describe("agent", () => {
     expect(research.sources.map((s) => s.label)).toEqual(["民法典第五百八十六条"]);
     // The user's own words are searched along with the rewritten query.
     expect(retriever.search.mock.calls.map(([r]) => r.query)).toEqual(["定金最多多少？", "定金 数额 上限"]);
-    expect(llm.requests.map((r) => [r.tier ?? "main", r.thinking ?? "off"])).toEqual([["fast", "off"], ["main", "low"]]);
+    expect(llm.requests.map((r) => [r.tier ?? "main", r.thinking ?? "off"])).toEqual([["fast", "off"], ["main", "high"]]);
     // Long reasoning needs room in both the output and the time limit, or it is cut off or timed out.
-    expect(llm.requests[1]).toMatchObject({ maxTokens: 12_000, timeoutMs: 120_000 });
+    expect(llm.requests[1]).toMatchObject({ maxTokens: 20_000, timeoutMs: 180_000 });
     expect(outputTokens).toBe(plan().length + draft().length);
   });
 
@@ -137,6 +138,31 @@ describe("agent", () => {
     const { steps, retriever } = await run([plan({ queries: ["合同法解释（二）第二十九条", "定金 上限"] }), draft()]);
     expect(steps[1]).toMatchObject({ name: "search", queries: ["定金 上限"] });
     expect(retriever.search).toHaveBeenCalledTimes(3);
+  });
+
+  it("searches each legal term of the question on its own, up to six queries", async () => {
+    const queries = ["第三人代为履行 合法利益", "债务转移 债权人同意", "债务加入 通知债权人", "继承人 遗产实际价值 清偿债务", "履行承担", "免责的债务承担"];
+    const { retriever } = await run([plan({ queries }), draft()]);
+    // The user's own words plus the six queries, once each.
+    expect(retriever.search).toHaveBeenCalledTimes(7);
+    expect(UnderstandingSchema.safeParse({ ...JSON.parse(plan()), queries }).success).toBe(true);
+    expect(UnderstandingSchema.safeParse({ ...JSON.parse(plan()), queries: [...queries, "第七条"] }).success).toBe(false);
+  });
+
+  it("asks for the article behind each named term and for the limits of a power before answering", async () => {
+    const more = JSON.stringify({ action: "search", queries: ["监护人 最有利于被监护人"] });
+    const { llm } = await run([plan(), more, draft()]);
+    const [understand, first, last] = llm.requests.map((r) => r.messages[0]?.content ?? "");
+    expect(understand).toContain("每个单独写一条");
+    // The first analysis may search for what is missing; the last one can only weigh what it has.
+    expect(first).toContain("规定它本身的条文");
+    expect(first).toContain("结论依赖某项同意、追认或权限");
+    for (const prompt of [first, last]) {
+      expect(prompt).toContain("不要把两者当成一回事");
+      expect(prompt).toContain("能推翻它的规则");
+      // Finding no article is not the same as finding the statement wrong.
+      expect(prompt).toContain("不等于说法错误");
+    }
   });
 
   it("says so when nothing is found, without asking the model to answer", async () => {
@@ -249,7 +275,7 @@ describe("agent trace", () => {
       ["verify", 0, null],
     ]);
     expect(trace.spans[0]!.calls[0]).toMatchObject({ tier: "fast", thinking: "off", model: "fake", error: null });
-    expect(trace.spans[2]!.calls[0]).toMatchObject({ tier: "main", thinking: "low" });
+    expect(trace.spans[2]!.calls[0]).toMatchObject({ tier: "main", thinking: "high" });
     expect(trace.spans.map((s) => s.detail)).toEqual([
       { route: "research" },
       { queries: 2, dates: 1, found: 1, added: 1, degraded: false },

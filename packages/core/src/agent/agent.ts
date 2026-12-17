@@ -27,11 +27,11 @@ const MAX_SEARCH_ROUNDS = 2;
  * Part of the version: a different setting is a different agent.
  */
 export const ANSWER_BUDGET = {
-  thinking: "low",
-  /** Includes reasoning tokens, so leave room for both. Hard questions have needed more than 7_500. */
-  maxTokens: 12_000,
-  /** At the slowest rate seen, about 115 tokens a second, a full-length answer takes about 105 seconds. */
-  timeoutMs: 120_000,
+  thinking: "high",
+  /** Includes reasoning tokens, so leave room for both. Hard questions have needed more than 7_500 even at "low". */
+  maxTokens: 20_000,
+  /** At the slowest rate seen, about 115 tokens a second, a full-length answer takes about 175 seconds. */
+  timeoutMs: 180_000,
 } as const satisfies Pick<ChatRequest, "thinking" | "maxTokens" | "timeoutMs">;
 
 export interface AgentOptions {

@@ -16,6 +16,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - Closing the page no longer cancels an answer at once: a visitor's answer is cancelled after 30 seconds without a listener.
 - Web app redesigned in black, white and grey: the input stands in the middle until the first question and grows with the text. Red is kept for errors and deleting.
+- Research plans search each legal term named in the question on its own (up to six searches instead of four), so that the article defining the term is found. Before concluding, the analysis checks for exceptions and for limits on a consent or power it relies on, such as a guardian's duty to act in the ward's interest, and searches again when the material lacks them.
+- The analysis reasons with more effort ("high" instead of "low", up to 20,000 tokens and 180 seconds a call).
+- Not finding an article that states something is no longer taken as proof that the statement is wrong: general principles and the plain meaning of an institution may be judged by accepted doctrine, saying that no article was found.
+- Exam questions may carry their type from the exam paper (single, multiple or indefinite choice), and both contestants are told it.
 - `copy-for-tests` brings an existing test copy up to the current schema and clears its rate limit counters, so browser tests can be run repeatedly.
 
 ### Fixed

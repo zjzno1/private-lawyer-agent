@@ -9,6 +9,7 @@ import {
   agentContestant,
   checkQuotes,
   closedBookContestant,
+  ExamCaseSchema,
   formatQuestion,
   judge,
   missingArticles,
@@ -108,6 +109,15 @@ it("formatQuestion shows every option but not the answer", () => {
   expect(text).toBe(formatQuestion(testCase));
 });
 
+it("formatQuestion states the question type as the exam paper does, and keeps the old wording without one", () => {
+  expect(formatQuestion({ ...testCase, kind: "single" })).toContain("本题为单项选择题，只有一个正确答案。");
+  expect(formatQuestion({ ...testCase, kind: "multiple" })).toContain("至少有两个正确答案");
+  expect(formatQuestion({ ...testCase, kind: "indefinite" })).toContain("至少有一个正确答案");
+  // Earlier reports were made with this text; questions without a type must still read the same.
+  expect(formatQuestion(testCase)).toContain("可能只有一项符合题目要求，也可能有多项。");
+  expect(ExamCaseSchema.safeParse({ ...testCase, kind: "several" }).success).toBe(false);
+});
+
 describe("checkQuotes", () => {
   it("separates exact, altered and unknown quotes", async () => {
     const quotes = [
@@ -183,7 +193,7 @@ it("closedBookContestant asks the same question without any statute text", async
   const result = await closedBookContestant(llm, retriever)(testCase);
   expect(result).toMatchObject({ choice: "AC", quotes: { total: 1, altered: 1 } });
   // Same thinking budget as the agent, so that only the retrieval differs.
-  expect(llm.requests[0]).toMatchObject({ thinking: "low", maxTokens: 12_000, timeoutMs: 120_000 });
+  expect(llm.requests[0]).toMatchObject({ thinking: "high", maxTokens: 20_000, timeoutMs: 180_000 });
   const sent = JSON.stringify(llm.requests[0]?.messages);
   expect(sent).toContain("上限是百分之二十");
   expect(sent).not.toContain(TEXT);

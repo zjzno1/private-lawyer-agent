@@ -20,6 +20,11 @@ export const ExamCaseSchema = z.object({
   options: z.object({ A: z.string().min(1), B: z.string().min(1), C: z.string().min(1), D: z.string().min(1) }),
   answer: z.array(Letter).min(1),
   /**
+   * The question type printed on the exam paper. Real candidates are told it, so both contestants are too.
+   * Leave it out when it is not known, for example for questions recalled by candidates.
+   */
+  kind: z.enum(["single", "multiple", "indefinite"]).optional(),
+  /**
    * Articles the correct answer rests on. "a|b" accepts either: the agent picks the law in force when the
    * events happened, so a question set in 2005 may be answered from the Contract Law instead of the Civil Code.
    */
@@ -37,10 +42,18 @@ export async function readExamCases(file: string): Promise<ExamCase[]> {
 }
 
 /** Both contestants get exactly this text. It never contains the answer. */
-export function formatQuestion({ question, options }: ExamCase): string {
+export function formatQuestion({ question, options, kind }: ExamCase): string {
   const lines = Object.entries(options).map(([letter, text]) => `${letter}: ${text}`);
-  return `${question}\n${lines.join("\n")}\n\n请逐项判断各选项，并在结论的最后写明答案，格式为“应选：”加选项字母。可能只有一项符合题目要求，也可能有多项。`;
+  return `${question}\n${lines.join("\n")}\n\n请逐项判断各选项，并在结论的最后写明答案，格式为“应选：”加选项字母。${KIND_NOTE[kind ?? "unknown"]}`;
 }
+
+/** Worded as on the exam paper. */
+const KIND_NOTE = {
+  single: "本题为单项选择题，只有一个正确答案。",
+  multiple: "本题为多项选择题，至少有两个正确答案。",
+  indefinite: "本题为不定项选择题，至少有一个正确答案。",
+  unknown: "可能只有一项符合题目要求，也可能有多项。",
+} as const;
 
 /** Reads the letters after the last "应选："; undefined if the text does not commit to an answer. */
 export function parseChoice(text: string): string | undefined {
