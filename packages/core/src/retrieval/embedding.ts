@@ -12,6 +12,8 @@ export interface Embedder {
 
 export interface EmbedderOptions {
   baseURL: string;
+  /** 本地 Ollama 不需要。 */
+  apiKey?: string | undefined;
   model: string;
   dimension: number;
   timeoutMs?: number;
@@ -29,7 +31,7 @@ export function createEmbedder(options: EmbedderOptions): Embedder {
   const client = new OpenAI({
     baseURL: options.baseURL,
     // Ollama 不检查密钥，但 SDK 没有密钥就无法启动。
-    apiKey: "unused",
+    apiKey: options.apiKey ?? "unused",
     maxRetries: 0,
     timeout: options.timeoutMs ?? 30_000,
     logLevel: "off",
@@ -84,6 +86,7 @@ function normalize(vector: number[]): number[] {
 export function createEmbedderFromEnv(env: Env): Embedder {
   return createEmbedder({
     baseURL: env.EMBEDDING_BASE_URL,
+    apiKey: env.EMBEDDING_API_KEY,
     model: env.EMBEDDING_MODEL,
     dimension: env.EMBEDDING_DIMENSION,
   });

@@ -23,17 +23,26 @@ const MAX_HISTORY_TURNS = 10;
 const MAX_HISTORY_CHARS = 12_000;
 
 export interface ChatService {
-  /** 从不抛出异常：失败以最后一个 `error` 事件的形式报告。 */
-  stream(owner: string, body: ChatBody, signal: AbortSignal): AsyncIterable<ChatEvent>;
+  /** 从不抛出异常：失败以最后一个 `error` 事件的形式报告。`apiKey` 是提问者自带的密钥（如果有）。 */
+  stream(owner: string, body: ChatBody, signal: AbortSignal, apiKey?: string): AsyncIterable<ChatEvent>;
 }
 
 /** 运行结束后的记录去向。记录不会拖慢或破坏回答。 */
 export type RunLog = Pick<RunStore, "record">;
 
-/** 没有配置模型密钥时，`agent` 为 null。 */
-export function createChatService(agent: Agent | null, store: ConversationStore, runs?: RunLog): ChatService {
+/**
+ * 没有配置模型密钥时，`serverAgent` 为 null。`agentFor` 创建一个使用提问者自带密钥的 Agent；
+ * 密钥只在这次回答期间存在，不能保存，也不能写进日志。
+ */
+export function createChatService(
+  serverAgent: Agent | null,
+  store: ConversationStore,
+  runs?: RunLog,
+  agentFor?: (apiKey: string) => Agent,
+): ChatService {
   return {
-    async *stream(owner, body, signal) {
+    async *stream(owner, body, signal, apiKey) {
+      const ownKey = apiKey !== undefined && agentFor !== undefined;
       // 第一步：保存问题（或取出要重新回答的问题）。
       let turn: OpenTurn | undefined;
       try {
@@ -61,8 +70,9 @@ export function createChatService(agent: Agent | null, store: ConversationStore,
         yield { type: "done" };
         return;
       }
+      const agent = ownKey ? agentFor(apiKey) : serverAgent;
       if (!agent) {
-        yield { type: "error", error: { code: "llm_not_configured", message: "服务端尚未配置模型密钥。" } };
+        yield { type: "error", error: { code: "llm_not_configured", message: "请先填写你自己的 API key，再重新回答。" } };
         return;
       }
 
@@ -107,7 +117,7 @@ export function createChatService(agent: Agent | null, store: ConversationStore,
         outcome = "error";
         failure = failureCode(err);
         logError(err, steps);
-        yield { type: "error", error: toApiError(err) };
+        yield { type: "error", error: (ownKey && toOwnKeyError(err)) || toApiError(err) };
       } finally {
         // 不等待它完成：客户端不应该等待记录工作，这里的失败也不能影响客户端。
         void runs
@@ -189,6 +199,18 @@ const PUBLIC_ERRORS: Partial<Record<LLMErrorCode, ApiError>> = {
   schema_violation: LLM_INVALID_OUTPUT,
   output_truncated: LLM_INVALID_OUTPUT,
 };
+
+/** 只有密钥的主人才能解决的问题，要明确告诉他。 */
+function toOwnKeyError(err: unknown): ApiError | undefined {
+  if (!(err instanceof LLMError)) return undefined;
+  if (err.code === "auth") {
+    return { code: "api_key_invalid", message: "你填写的 API key 无效或已停用，请检查后重新填写。" };
+  }
+  if (err.code === "insufficient_balance") {
+    return { code: "api_key_no_balance", message: "你的 API key 所属账户余额不足，请充值后重新回答。" };
+  }
+  return undefined;
+}
 
 /** 把内部错误转换为给用户看的提示；未知错误统一显示为“服务内部错误”。 */
 function toApiError(err: unknown): ApiError {

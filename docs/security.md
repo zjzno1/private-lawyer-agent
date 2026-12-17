@@ -44,10 +44,12 @@ Prompt injection cannot be prevented reliably, so the design assumes that the mo
 | Following somebody else's answer | Runs are looked up by owner; others get "not found" | `apps/api/test/runs.test.ts` |
 | Forged conversation history | History is read from the database | `apps/api/test/chat.test.ts` |
 | Running up the LLM bill | Rate limits per address, a daily total, one running answer per visitor, at most 12,000 characters of history, step and time limits per answer | `apps/api/test/rate-limit.test.ts` |
+| Leaking a visitor's API key | Kept in the visitor's browser, sent in a header (not in the address), held in memory for one answer; never stored, logged or returned; sent only to the configured endpoint, which visitors cannot change; removed on logout | `apps/api/test/chat.test.ts`, `apps/web/e2e/api-key.spec.ts` |
 | Personal data in logs and run records | Logs and `agent_runs` hold step names, counts, timings, token numbers and error codes, never questions, answers, search words or error messages | `apps/api/test/chat.test.ts`, `packages/core/test/agent.test.ts` |
 
 ## Known limits
 
+- **A visitor's API key is readable by scripts of the page**, because it is kept in `localStorage`. A cross-site scripting bug could steal it, and whoever runs the server could read it in passing. Visitors are advised to create a separate key with a spending limit.
 - The rules catch the most harmful kinds of injected output, not every kind. An injected instruction can still change the wording of an answer, for example make it rude or misleading in a way no rule detects. `pnpm eval:security` measures this on known attacks; it cannot prove the absence of others.
 - Verification proves that a quote exists, not that it supports the conclusion.
 - Questions and answers are sent to the configured LLM provider. Tell users so, as the web page does.

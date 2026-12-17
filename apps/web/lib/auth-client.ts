@@ -6,6 +6,7 @@ import {
   type LoginResult,
   type PasswordChange,
 } from "@pla/shared";
+import { setApiKey } from "./api-key";
 import { request } from "./chat-client";
 import { resetVisitorToken } from "./visitor";
 
@@ -34,7 +35,7 @@ export async function register(credentials: Credentials): Promise<LoginResult> {
 /** 退出登录，并换一个新的访客身份。 */
 export async function logOut(): Promise<void> {
   await request("/auth/logout", { method: "POST" });
-  resetVisitorToken();
+  forgetVisitor();
 }
 
 /** 修改密码。其他设备会退出登录。 */
@@ -45,5 +46,11 @@ export async function changePassword(change: PasswordChange): Promise<void> {
 /** 注销账号，并换一个新的访客身份。 */
 export async function deleteAccount(password: string): Promise<void> {
   await request("/auth/account", { ...json({ password }), method: "DELETE" });
+  forgetVisitor();
+}
+
+/** 下一个用这个浏览器的人，既不能接着看对话，也不能花这个密钥。 */
+function forgetVisitor(): void {
   resetVisitorToken();
+  setApiKey(undefined);
 }

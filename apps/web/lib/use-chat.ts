@@ -1,7 +1,8 @@
 "use client";
 
-import type { Answer, ChatBody, ChatEvent, ConversationTurn, Step } from "@pla/shared";
+import type { Answer, ApiError, ChatBody, ChatEvent, ConversationTurn, Step } from "@pla/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { getApiKey } from "./api-key";
 import {
   cancelRun,
   ChatRequestError,
@@ -22,6 +23,8 @@ export interface UiMessage {
   steps: Step[];
   answer?: Answer;
   error?: string;
+  /** 换一个 API key 就能解决这个错误。 */
+  keyProblem?: boolean;
   /** 连接断开了，客户端正在重新连接；回答仍在服务端继续。 */
   reconnecting?: boolean;
   /** 提问的时间，毫秒时间戳。刷新页面后接上的回答没有这个值。 */
@@ -47,6 +50,9 @@ export function toMessages(turns: ConversationTurn[]): UiMessage[] {
   });
 }
 
+/** 填写或更换 API key 就能解决的错误。 */
+const KEY_PROBLEMS: ReadonlySet<ApiError["code"]> = new Set(["llm_not_configured", "api_key_invalid", "api_key_no_balance"]);
+
 /** 根据收到的事件更新消息。纯函数，返回新对象，React 才能发现变化。 */
 function applyEvent(message: UiMessage, event: ChatEvent): UiMessage {
   switch (event.type) {
@@ -59,7 +65,7 @@ function applyEvent(message: UiMessage, event: ChatEvent): UiMessage {
     case "done":
       return { ...message, status: "done", latencyMs: event.usage?.latencyMs };
     case "error":
-      return { ...message, status: "error", error: event.error.message };
+      return { ...message, status: "error", error: event.error.message, keyProblem: KEY_PROBLEMS.has(event.error.code) };
   }
 }
 
@@ -165,7 +171,8 @@ export function useChat() {
         update((m) => ({ ...m, status: "error", reconnecting: false, error: "连接中断，没能接上回答。请刷新页面查看，或重新回答。" }));
       } else {
         const error = err instanceof ChatRequestError ? err.message : "连接中断，请重试。";
-        update((m) => ({ ...m, status: "error", reconnecting: false, error }));
+        const keyProblem = err instanceof ChatRequestError && KEY_PROBLEMS.has(err.error.code);
+        update((m) => ({ ...m, status: "error", reconnecting: false, error, keyProblem }));
       }
     } finally {
       // 只有仍是当前请求时才清理，避免影响之后开始的请求。
@@ -179,7 +186,7 @@ export function useChat() {
 
   /** 发送问题，并接收它的回答。 */
   const run = useCallback(
-    (conversation: UiMessage[], body: ChatBody) => follow(conversation, (signal) => streamChat(body, signal), Date.now()),
+    (conversation: UiMessage[], body: ChatBody) => follow(conversation, (signal) => streamChat(body, signal, getApiKey()), Date.now()),
     [follow],
   );
 

@@ -34,7 +34,7 @@ export const EnvSchema = z.object({
   // "deepseek" 会发送 DeepSeek 的思考参数；其他接口请用 "openai-compatible"。
   LLM_VENDOR: z.enum(["deepseek", "openai-compatible"]).default("deepseek"),
   LLM_BASE_URL: z.url().default("https://api.deepseek.com"),
-  // 这里是可选的：只有真正调用模型的组件才需要它（见 requireLlmApiKey）。
+  // 可选：没有它时，API 只回答自带密钥的访客；命令行工具则必须有（见 requireLlmApiKey）。
   LLM_API_KEY: optionalString,
   LLM_MODEL: z.string().min(1).default("deepseek-flash"),
   LLM_FAST_MODEL: z.string().min(1).default("deepseek-flash"),
@@ -43,6 +43,8 @@ export const EnvSchema = z.object({
 
   // 向量模型，默认使用本机的 Ollama。
   EMBEDDING_BASE_URL: z.url().default("http://localhost:11434/v1"),
+  // 只有托管的向量服务需要；Ollama 不需要。
+  EMBEDDING_API_KEY: optionalString,
   EMBEDDING_MODEL: z.string().min(1).default("bge-m3"),
   EMBEDDING_DIMENSION: z.coerce.number().int().positive().default(1024),
 

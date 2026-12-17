@@ -10,6 +10,8 @@ All notable changes to this project are documented here. The format follows [Kee
 - Reconnecting to an answer: answers run apart from the connection, events are numbered, and `GET /api/v1/runs/:run/events?after=<seq>` sends what was missed. The web app reconnects by itself. With an account, an answer goes on after the page is closed.
 - Stop button cancels on the server (`POST /api/v1/runs/:run/cancel`).
 - `pnpm docs:preview`: a local Markdown viewer with a file tree and tabs, which opens in the browser.
+- Visitors can use their own model API key, entered at `/api-key` and kept in the browser. It is sent with each question, used for that answer only and neither stored nor logged; it always goes to the configured `LLM_BASE_URL`. Without `LLM_API_KEY` the server still runs and asks for such a key. `GET /api/v1/model` tells which model answers and whether a key is needed.
+- `EMBEDDING_API_KEY` for hosted embedding services.
 - Web app: a sidebar on every page with the conversations by age, search by title and the account; it can be collapsed and is a drawer on phones. A panel lists the statutes behind an answer and opens them in it. Answers and articles can be copied, the elapsed time is shown, and light and dark can be chosen by hand.
 
 ### Changed

@@ -38,6 +38,21 @@ export const ChatBodySchema = z.union([
 ]);
 export type ChatBody = z.infer<typeof ChatBodySchema>;
 
+/** `POST /api/v1/chat` 里放提问者自带模型密钥的请求头。 */
+export const API_KEY_HEADER = "X-LLM-API-Key";
+/** 各家格式不同，只检查能不能放进请求头。 */
+export const ApiKeySchema = z.string().trim().regex(/^[\x21-\x7e]{8,256}$/);
+
+/** `GET /api/v1/model` 的响应：由哪个模型回答，提问者是否必须自带密钥。 */
+export const ModelInfoSchema = z.object({
+  model: z.string(),
+  /** 密钥发往的主机，例如 "api.deepseek.com"。 */
+  host: z.string(),
+  /** 服务器没有自己的密钥时为 true。 */
+  keyRequired: z.boolean(),
+});
+export type ModelInfo = z.infer<typeof ModelInfoSchema>;
+
 /** 接口的全部错误代码，网页端据此决定如何提示。 */
 export const ApiErrorCodeSchema = z.enum([
   "invalid_request",
@@ -48,6 +63,8 @@ export const ApiErrorCodeSchema = z.enum([
   "not_found",
   "internal_error",
   "llm_not_configured",
+  "api_key_invalid",
+  "api_key_no_balance",
   "llm_busy",
   "llm_timeout",
   "llm_unavailable",

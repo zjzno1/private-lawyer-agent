@@ -1,4 +1,5 @@
 import { answerToText, type Step } from "@pla/shared";
+import Link from "next/link";
 import { memo, useEffect, useState } from "react";
 import { citedSources, formatSeconds } from "../lib/evidence";
 import type { UiMessage } from "../lib/use-chat";
@@ -63,6 +64,12 @@ export const Message = memo(function Message({ message, onRetry, sourcesShown, o
       {!running && (
         <div className={styles.actions}>
           {answer && <CopyButton text={() => answerToText(answer)} label="复制回答" />}
+          {onRetry && message.keyProblem && (
+            <Link href="/api-key" className={styles.action}>
+              <Icon name="key" />
+              填写 API key
+            </Link>
+          )}
           {onRetry && (status === "error" || status === "stopped") && (
             <button type="button" className={styles.action} onClick={onRetry}>
               <Icon name="retry" />

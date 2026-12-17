@@ -1,7 +1,9 @@
 "use client";
 
 import { CHAT_LIMITS } from "@pla/shared";
+import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useApiKey, useModelInfo } from "../lib/api-key";
 import { useChat } from "../lib/use-chat";
 import styles from "./chat.module.css";
 import { Evidence } from "./evidence";
@@ -24,6 +26,8 @@ const COUNT_FROM = CHAT_LIMITS.maxUserChars * 0.9;
 /** 聊天页面。数据和网络逻辑都在 useChat 中，这里只负责界面、滚动和键盘操作。 */
 export function Chat() {
   const { messages, conversationId, busy, loading, loadError, send, retry, stop, reset, open } = useChat();
+  const apiKey = useApiKey();
+  const needsKey = useModelInfo()?.keyRequired === true && !apiKey;
   const [draft, setDraft] = useState("");
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -54,7 +58,7 @@ export function Chat() {
 
   /** 发送问题，并恢复自动跟随。 */
   function submit(text: string) {
-    if (busy || loading || !text.trim()) return;
+    if (busy || loading || needsKey || !text.trim()) return;
     followRef.current = true;
     send(text);
     setDraft("");
@@ -155,6 +159,14 @@ export function Chat() {
                 <Icon name="down" />
               </button>
             )}
+            {needsKey && (
+              <p className={styles.keyNotice}>
+                <Icon name="key" />
+                <span>
+                  提问前请先<Link href="/api-key">填写你自己的 API key</Link>，费用由你的账户承担。
+                </span>
+              </p>
+            )}
             <form
               className={styles.composer}
               onSubmit={(e) => {
@@ -191,7 +203,7 @@ export function Chat() {
                     <span className={styles.stopMark} />
                   </button>
                 ) : (
-                  <button key="send" type="submit" className={styles.send} aria-label="发送" title="发送" disabled={loading || !draft.trim()}>
+                  <button key="send" type="submit" className={styles.send} aria-label="发送" title="发送" disabled={loading || needsKey || !draft.trim()}>
                     <Icon name="send" size={18} />
                   </button>
                 )}
@@ -201,7 +213,7 @@ export function Chat() {
               <ul className={styles.examples} aria-label="示例问题">
                 {EXAMPLES.map((text) => (
                   <li key={text}>
-                    <button type="button" className={styles.example} onClick={() => submit(text)}>
+                    <button type="button" className={styles.example} disabled={needsKey} onClick={() => submit(text)}>
                       {text}
                     </button>
                   </li>

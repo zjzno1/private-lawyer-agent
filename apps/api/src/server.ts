@@ -1,9 +1,9 @@
 // API 进程的入口：读取配置、创建各项依赖、启动 HTTP 服务、定期清理、优雅退出。
 import { serve } from "@hono/node-server";
-import { createAgent } from "@pla/core/agent";
+import { createAgent, type Agent } from "@pla/core/agent";
 import { loadEnv } from "@pla/core/config";
 import { todayInChina } from "@pla/core/law";
-import { createLLMProvider } from "@pla/core/llm";
+import { createLLMProvider, type LLMProvider } from "@pla/core/llm";
 import { createEmbedderFromEnv, createRetriever } from "@pla/core/retrieval";
 import {
   createAccountStore,
@@ -47,25 +47,29 @@ const retriever = createRetriever({
   onDegraded: (err) => console.error("[api] embedding service failed:", err instanceof Error ? err.message : err),
 });
 
-// 没有模型密钥时 API 照样启动，健康检查和其他接口仍然可用。
-const agent = env.LLM_API_KEY
-  ? createAgent({
-      llm: createLLMProvider(env),
-      retriever,
-      maxRevisions: env.AGENT_MAX_RETRIES,
-      maxSteps: env.AGENT_MAX_STEPS,
-      maxRunMs: env.AGENT_MAX_RUN_SECONDS * 1000,
-      today: todayInChina,
-      checkpointer: createCheckpointer(pool),
-    })
-  : null;
-if (!agent) console.warn("[api] LLM_API_KEY is not set; chat requests will return llm_not_configured");
+// 每个回答创建一个 Agent：服务器自己的密钥建一个常驻的；访客自带密钥时，按这次请求另建一个。
+const checkpointer = createCheckpointer(pool);
+const agentWith = (llm: LLMProvider): Agent =>
+  createAgent({
+    llm,
+    retriever,
+    maxRevisions: env.AGENT_MAX_RETRIES,
+    maxSteps: env.AGENT_MAX_STEPS,
+    maxRunMs: env.AGENT_MAX_RUN_SECONDS * 1000,
+    today: todayInChina,
+    checkpointer,
+  });
+
+// 没有模型密钥时 API 照样启动，访客自带密钥就能提问，健康检查和其他接口也仍然可用。
+const serverAgent = env.LLM_API_KEY ? agentWith(createLLMProvider(env)) : null;
+if (!serverAgent) console.warn("[api] LLM_API_KEY is not set; visitors have to bring their own key");
 
 const app = createApp({
   probes: { db: () => pingDatabase(pool) },
   corsOrigins: env.CORS_ORIGINS,
   version: pkg.version,
-  chat: createChatService(agent, conversations, runs),
+  chat: createChatService(serverAgent, conversations, runs, (apiKey) => agentWith(createLLMProvider(env, apiKey))),
+  model: { model: env.LLM_MODEL, host: new URL(env.LLM_BASE_URL).host, keyRequired: !serverAgent },
   conversations: createConversationService(conversations, env.CONVERSATION_RETENTION_DAYS),
   laws: createLawService(retriever, todayInChina),
   rateLimiter,

@@ -99,6 +99,22 @@ describe("createEmbedder", () => {
   const create = (fetch: typeof globalThis.fetch, maxRetries = 0) =>
     createEmbedder({ baseURL: "http://embed.test/v1", model: "m", dimension: 2, maxRetries, fetch });
 
+  it("sends the key of a hosted service", async () => {
+    const sent: (string | null)[] = [];
+    const embedder = createEmbedder({
+      baseURL: "http://embed.test/v1",
+      apiKey: "secret",
+      model: "m",
+      dimension: 2,
+      fetch: async (_url, init) => {
+        sent.push(new Headers(init?.headers).get("Authorization"));
+        return respond([[3, 4]]);
+      },
+    });
+    await embedder.embed(["1"]);
+    expect(sent).toEqual(["Bearer secret"]);
+  });
+
   it("splits into batches, restores the order and normalizes", async () => {
     const sizes: number[] = [];
     const embedder = create(async (_url, init) => {

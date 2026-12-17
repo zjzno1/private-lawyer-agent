@@ -1,4 +1,4 @@
-import { ChatBodySchema } from "@pla/shared";
+import { API_KEY_HEADER, ApiKeySchema, ChatBodySchema } from "@pla/shared";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { streamSSE } from "hono/streaming";
@@ -85,6 +85,10 @@ export function chatRoutes(
       const body = await readBody(c, ChatBodySchema);
       if (!body.ok) return body.response;
 
+      // 可选。空的请求头当作没有；格式不对的密钥在消耗提问次数之前就拒绝。
+      const apiKey = ApiKeySchema.optional().safeParse(c.req.header(API_KEY_HEADER) || undefined);
+      if (!apiKey.success) return c.json(errorBody("api_key_invalid", "API key 的格式不正确，请重新填写。"), 400);
+
       const owner = c.get("owner");
       // 校验通过之后才计数，所以格式错误的请求不消耗访客的次数。
       const admission = await limiter.admit(clientAddress(c, clientIpHeader), owner);
@@ -96,7 +100,7 @@ export function chatRoutes(
       // 名额一直占用到回答结束，而不是到这个连接断开为止。
       // 登录用户关闭页面后，回答继续生成；访客则只等待一段时间。
       const keepAlive = Boolean(c.get("session"));
-      const runId = runs.start(owner, keepAlive, (signal) => chat.stream(owner, body.data, signal), admission.release);
+      const runId = runs.start(owner, keepAlive, (signal) => chat.stream(owner, body.data, signal, apiKey.data), admission.release);
       return streamRun(c, runs, runId, 0, heartbeatMs, true);
     },
   );
